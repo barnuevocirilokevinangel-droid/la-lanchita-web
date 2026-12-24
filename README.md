@@ -13,7 +13,7 @@ Una app Vite y React con la web pública y la interfaz de Centro para los dos PO
 
 Con Node 24, ejecutar `npm ci`, `npm test`, `npm run lint` y `npm run build`. Usar `npm run dev` para desarrollar o `npm run preview` para revisar la compilación. En Vercel seleccionar este repositorio, framework Vite y salida `dist`. El archivo `vercel.json` permite refrescar rutas internas.
 
-En `/pos`, **Probar en modo local** abre `/pos/centro/demo` o `/pos/nuevo-chimbote/demo`. Cada demo guarda operaciones únicamente en su propio espacio de localStorage. Incluye los catálogos iniciales y permite alternar perfiles para hacer pruebas. Su contenido estático está incluido en el código del navegador. No usar datos de clientes para las pruebas.
+En `/pos`, **Abrir demo con Don Marco** abre `/pos/centro/demo` o `/pos/nuevo-chimbote/demo`. El administrador cambia de local desde el encabezado. En demo, Salir permite elegir un operador y muestra su PIN de prueba. Cada demo guarda operaciones únicamente en su propio espacio de localStorage. Incluye los catálogos iniciales y permite alternar perfiles para hacer pruebas. Su contenido estático está incluido en el código del navegador. No usar datos de clientes para las pruebas.
 
 ## Habilitar la operación real
 
@@ -28,7 +28,7 @@ En `/pos`, **Probar en modo local** abre `/pos/centro/demo` o `/pos/nuevo-chimbo
 | Centro | `cynthia`, `marco` | `mozo_p1`, `mozo_p2` |
 | Nuevo Chimbote | `cynthia_admin`, `don_marco` | `cocina_barra`, `mozo_1`, `mozo_2` |
 
-La ruta operativa requiere sesión y perfil activo. Los PIN incrustados en las interfaces antiguas quedan fuera del repositorio. La estación y su impresora se configuran por dispositivo y sede. Cerrar sesión para cambiar de operador. El envío a SUNAT está en simulación y no emite comprobantes reales. La gaveta física depende del controlador de la impresora.
+La ruta operativa requiere sesión y perfil activo. El campo opcional `pinTurno` del documento privado del operador añade un bloqueo de pantalla tras el inicio de sesión. Los permisos dependen de Firebase Auth y las reglas de Firestore. Los PIN incrustados en las interfaces antiguas quedan fuera del repositorio. La estación y su impresora se configuran por dispositivo y sede. Cerrar sesión para cambiar de operador. El envío a SUNAT está en simulación y no emite comprobantes reales. La gaveta física depende del controlador de la impresora.
 
 ## Correspondencia de datos
 
@@ -36,3 +36,9 @@ La ruta operativa requiere sesión y perfil activo. Los PIN incrustados en las i
 - [Nuevo Chimbote](src/pos/data/nuevoChimbote.js) conserva 18 productos, 18 insumos, tres recetas de lotes, cinco categorías de carta, categorías de inventario y cinco perfiles. Las 15 posiciones conservan los nombres originales. Salón tiene ocho mesas, Terraza cuatro, Karaoke usa Barra 01 y Barra 02 y hay una posición para llevar. Terraza y Karaoke comparten el bar del piso 3.
 - El [adaptador](src/pos/data/adaptarNuevo.js) lee precios y recetas del catálogo de Nuevo Chimbote en `productos`. Los saldos se leen y actualizan en `insumos.stock`. Las zonas `zona_cocina_salon` y `zona_bar_terraza` no duplican existencias. Las ventas anteriores se interpretan con su fecha de Lima, anulaciones y pagos mixtos. El historial previo permanece en sus colecciones originales.
 - Las comandas nuevas usan `mesas`. Los cierres nuevos usan `cajas`. La unificación del código no transfiere documentos entre proyectos, ni copia sesiones, cuentas abiertas, cierres anteriores o almacenamiento privado de otros dominios.
+
+## Carta y tickets
+
+La web usa los mismos productos y variantes que el POS. En Admin se puede publicar una copia de la carta con identificador, nombre, categoría y precio. La web lee configuracion_web/carta_publica del proyecto de la sede seleccionada y, si falta, conserva la carta incluida en el despliegue. La edición de platos por un administrador de Nuevo Chimbote también publica los cambios. Los cambios de demo quedan en el navegador.
+
+Los tickets muestran el RUC por sede. Centro admite VITE_CENTRO_RUC y Nuevo Chimbote admite VITE_NUEVO_RUC. Admin permite personalizarlo en el dispositivo actual. Las rutas de demostración usan otro almacenamiento, separado también por sede. El módulo Admin conserva el acceso a la consola de gestión, los pedidos de mozo, el almacén y la auditoría.

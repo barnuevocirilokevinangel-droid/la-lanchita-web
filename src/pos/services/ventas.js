@@ -46,7 +46,7 @@ export function tiempoTranscurrido(iso) {
 }
 
 /** Reemplaza los ítems de la comanda de una mesa y deja traza en `historial_ventas`. */
-export async function guardarComanda(mesa, items, { operador, operadorId, estacion }) {
+export async function guardarComanda(mesa, items, { operador, operadorId, estacion, split = null, cuentaAnterior }) {
   const abierta = mesa.comanda
   const audit = buildAuditMeta({ usuarioId: operadorId, usuarioNombre: operador, estacionId: estacion })
 
@@ -60,6 +60,7 @@ export async function guardarComanda(mesa, items, { operador, operadorId, estaci
         modalidad: mesa.modalidad || (mesa.piso === 2 ? 'PISO_2' : 'PRINCIPAL'),
         nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
         estado: 'LIBRE',
+        ...(cuentaAnterior ? {cuentaAnterior} : {}),
         comanda: null,
         ...audit,
       },
@@ -80,8 +81,10 @@ export async function guardarComanda(mesa, items, { operador, operadorId, estaci
       modalidad: mesa.modalidad || (mesa.piso === 2 ? 'PISO_2' : 'PRINCIPAL'),
       nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
       estado: 'OCUPADA',
+      ...(cuentaAnterior ? {cuentaAnterior} : {}),
       comanda: {
         numeroComanda,
+        split,
         items,
         abiertaPor: abierta?.abiertaPor || audit.usuarioNombre,
         abiertaPorId: abierta?.abiertaPorId || audit.usuarioId,
@@ -299,6 +302,9 @@ function calcularConsumo(items, productosMap, piso) {
 export async function registrarVenta({
   mesaId,
   metodoPago,
+  pagos,
+  area,
+  ruc,
   trabajador,
   comprobante,
   montoRecibido,
@@ -326,6 +332,10 @@ export async function registrarVenta({
       const items = mesa?.comanda?.items || []
       if (!items.length) throw new Error('La mesa ya fue cobrada o no tiene una comanda activa.')
 
+      if (pagos && (pagos.some(p => !['EFECTIVO', 'YAPE', 'PLIN', 'VISA'].includes(p.metodo) || !(p.monto > 0)) ||
+        round2(pagos.reduce((sum, p) => sum + p.monto, 0)) !== totalComanda(items))) {
+        throw new Error('La cuenta ha cambiado. Revisa el total antes de cobrar.')
+      }
       const pisoReal = mesa.piso || 1
       const nombreMesa = mesa.nombreMesa || 'Mesa ' + mesa.numero
       const consumo = calcularConsumo(items, productosMap, pisoReal)
@@ -423,7 +433,8 @@ export async function registrarVenta({
         nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
         modalidad: mesa.modalidad || (pisoReal === 2 ? 'PISO_2' : 'PRINCIPAL'),
         piso: pisoReal,
-        ...(esNuevo ? { area: pisoReal === 3 ? 'terraza' : 'salon' } : {}),
+        area: area || mesa.modalidad?.toLowerCase() || (pisoReal === 3 ? 'terraza' : 'salon'),
+        ...(pagos ? { pagos, dividida: pagos.length > 1, ruc: ruc || null } : {}),
         items,
         total: totalContable, // S/ 0.00 en Consumo Personal
         valorComercial, // Valor comercial real para auditoría gerencial
@@ -450,6 +461,16 @@ export async function registrarVenta({
       }
 
       const id = tx.create('ventas', ventaBase)
+
+      if (!esConsumo) {
+        for (const pago of pagos || [{ metodo: metodoPago, monto: totalContable }]) {
+          tx.create('movimientos_caja', {
+            ...audit, ventaId: id, tipo: 'INGRESO_VENTA', categoria: 'Ventas Comanda',
+            detalle: nombreMesa + ' · ' + codigoComprobante, monto: pago.monto,
+            metodoPago: pago.metodo, area: ventaBase.area,
+          })
+        }
+      }
 
       // 2. Colección inmutable `historial_ventas`
       tx.create('historial_ventas', {
@@ -481,11 +502,9 @@ export async function registrarVenta({
         metodoPago,
         monto: totalContable,
         valorComercial,
-        desglose: {
-          EFECTIVO: metodoPago === 'EFECTIVO' ? totalContable : 0,
-          VISA: metodoPago === 'VISA' ? totalContable : 0,
-          YAPE: metodoPago === 'YAPE' ? totalContable : 0,
-        },
+        desglose: Object.fromEntries(['EFECTIVO','VISA','YAPE','PLIN'].map(m => [m, pagos
+          ? round2(pagos.filter(p => p.metodo === m).reduce((sum,p) => sum + p.monto,0))
+          : metodoPago === m ? totalContable : 0])),
         comprobante: codigoComprobante,
         justificacion: esConsumo
           ? `Consumo Personal (${trabajador}) · ${nombreMesa} · Valor Comercial S/ ${valorComercial.toFixed(2)}`
@@ -510,4 +529,4 @@ export const subscribeTodasVentas = cb => store.subscribe('ventas', [], rows =>
   cb(esNuevo ? rows.map(ventaNuevo) : rows))
 export const subscribeVentasDia = (fecha, cb) =>
   store.subscribe('ventas', [['fecha', '==', fecha]], rows =>
-    cb(esNuevo ? rows.map(ventaNuevo).filter(v => v.estado !== 'ANULADA') : rows))
+    cb((esNuevo ? rows.map(ventaNuevo) : rows).filter(v => v.estado !== 'ANULADA')))

@@ -62,7 +62,7 @@ export function subscribeEgresosDia(fecha, cb) {
     for (const e of legacyEgresos) map.set(e.id, e)
     for (const m of movsCaja) {
       if (!m.tipo || m.tipo === 'EGRESO') map.set(m.id, m)
-      else if (esNuevo && (m.tipo === 'EGRESO_GASTO' || m.tipo === 'COMPRA_ALMACEN')) {
+      else if (m.tipo === 'EGRESO_GASTO' || m.tipo === 'COMPRA_ALMACEN') {
         map.set(m.id, { ...m, metodo: pagos[m.metodoPago] || 'EFECTIVO', justificacion: m.detalle })
       }
     }
@@ -125,10 +125,11 @@ export async function guardarFondoInicial(fecha, fondoInicial, operador, { opera
  * (mesas abiertas con consumo activo).
  */
 export async function cerrarCaja(fecha, resumen, efectivoContado, operador, { operadorId, estacion } = {}) {
-  if (esNuevo && (await store.list('cuentas_activas')).some(c => c.itemsCount > 0 || c.total > 0)) {
+  const todasMesas = await store.list('mesas')
+  if (esNuevo && (await store.list('cuentas_activas')).some(c =>
+    (c.itemsCount > 0 || c.total > 0) && !todasMesas.some(m => m.nombreMesa === c.nombre && m.cuentaAnterior === c.id))) {
     throw new Error('Hay cuentas abiertas en el POS anterior. Liquídalas allí antes de cerrar la caja.')
   }
-  const todasMesas = await store.list('mesas')
   const abiertas = todasMesas.filter((m) => m.comanda?.items?.length > 0)
   if (abiertas.length > 0) {
     const lista = abiertas.map((m) => m.nombreMesa || `Mesa ${m.numero}`).join(', ')
@@ -178,6 +179,7 @@ export function consolidarCierre({ ventas = [], egresos = [], fondoInicial = 0 }
   const ingresos = { EFECTIVO: 0, VISA: 0, YAPE: 0 }
   const consumos = []
   for (const v of ventas) {
+    if (v.estado === 'ANULADA') continue
     if (v.metodoPago === 'CONSUMO_PERSONAL' || v.estado === 'CONSUMO_INTERNO') {
       consumos.push(v)
     } else if (v.metodoPago === 'MIXTO' && v.pagos?.length) {
@@ -192,6 +194,8 @@ export function consolidarCierre({ ventas = [], egresos = [], fondoInicial = 0 }
     egresosPorCategoria[e.categoria] = round2((egresosPorCategoria[e.categoria] || 0) + e.monto)
   }
 
+  ingresos.YAPE = round2(ingresos.YAPE + (ingresos.PLIN || 0))
+  delete ingresos.PLIN
   const totalIngresos = round2(ingresos.EFECTIVO + ingresos.VISA + ingresos.YAPE)
   const totalEgresos = round2(egresos.reduce((s, e) => s + e.monto, 0))
   const egresosEfectivo = round2(

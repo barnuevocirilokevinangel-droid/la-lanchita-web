@@ -4,7 +4,7 @@ import { hoyISO } from '../services/format.js'
 
 export const COCINA = 'zona_cocina_salon'
 export const BARRA = 'zona_bar_terraza'
-export const pagos = { efectivo: 'EFECTIVO', tarjeta: 'VISA', yape: 'YAPE', yape_plin: 'YAPE', mixto: 'MIXTO' }
+export const pagos = { efectivo: 'EFECTIVO', tarjeta: 'VISA', yape: 'YAPE', plin: 'PLIN', yape_plin: 'YAPE', mixto: 'MIXTO' }
 
 export function insumoNuevo(s) {
   const categoria = s.categoria || s.category || 'Cocina Marina'

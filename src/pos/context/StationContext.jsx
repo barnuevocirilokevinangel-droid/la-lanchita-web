@@ -23,7 +23,7 @@ export function StationProvider({ children, perfil, salir }) {
   const [config, setStation] = useState(readStation)
   const [seleccion, setSeleccion] = useState(() => {
     const id = localStorage.getItem(OPERADOR_STORAGE_KEY)
-    return Object.hasOwn(PERFILES_OPERADOR, id) ? id : Object.keys(PERFILES_OPERADOR)[0]
+    return Object.hasOwn(PERFILES_OPERADOR, id) ? id : (sede.id === 'centro' ? 'marco' : 'don_marco')
   })
   const operadorId = sede.demo ? seleccion : perfil
   const perfilActivo = PERFILES_OPERADOR[operadorId]

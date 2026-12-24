@@ -23,13 +23,23 @@ service cloud.firestore {
     match /configuracion_web/hero_principal {
       allow get: if true;
     }
+    match /configuracion_web/carta_publica {
+      allow get: if true;
+      allow create, update: if administra() && request.resource.data.keys().hasOnly(['sede','platos']);
+    }
+    match /producciones/{id} {
+      allow read, create: if almacen();
+    }
+    match /cierres_caja/{id} {
+      allow read, create: if administra();
+    }
     match /pos_operadores/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       // Solo el administrador de Firebase provisiona cuentas y perfiles.
     }
     match /productos/{id} {
       allow read: if atiende() || almacen();
-      allow create: if administra();
+      allow create, update: if almacen();
     }
     match /personal/{id} {
       allow read: if cobra();
@@ -43,9 +53,9 @@ service cloud.firestore {
     }
     match /{zona}/{id} {
       allow read: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
-                  && (cobra() || almacen());
+                  && (atiende() || almacen());
       allow create: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
-                    && administra();
+                    && (administra() || (zona == 'insumos' && almacen()));
       allow update: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
                     && (almacen() || (cobra() && request.resource.data.diff(resource.data).affectedKeys()
                           .hasOnly(['cantidad', 'stock', 'updatedAt'])));
@@ -57,7 +67,12 @@ service cloud.firestore {
       allow create: if coleccion in ['kardex_inventario', 'movimientos_inventario'] && (cobra() || almacen());
       allow create: if coleccion == 'historial_ventas' && atiende();
       allow create: if coleccion in ['ventas', 'historial_caja'] && cobra();
-      allow create: if coleccion in ['movimientos_caja', 'traslados'] && administra();
+      allow read: if coleccion in ['ventas','movimientos_caja'] && cobra();
+      allow create: if coleccion == 'movimientos_caja' && cobra();
+      allow create: if coleccion == 'traslados' && administra();
+      allow update: if coleccion == 'ventas' && administra() && request.resource.data.estado == 'ANULADA'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                      .hasOnly(['estado','montoCaja','motivoAnulacion','anuladoPor','fechaAnulacion']);
       allow update: if coleccion == 'ventas' && administra()
                     && request.resource.data.diff(resource.data).affectedKeys()
                        .hasOnly(['sunatEstado', 'sunatModo', 'sunatEnviadoEn', 'nubefactPayload', 'nubefactRespuesta']);

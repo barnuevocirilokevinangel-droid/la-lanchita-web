@@ -47,3 +47,21 @@ export function subscribeHeroPrincipal(onData, onError) {
 }
 
 export default app;
+
+// La web solo necesita el listado publicado. Las recetas y el stock se quedan en el POS.
+const cartas = new Map()
+export function observarCarta(local, cb) {
+  if (local.id === 'centro' && import.meta.env.VITE_CENTRO_PROJECT_ID !== local.proyecto) return
+  if (!cartas.has(local.id)) {
+    cartas.set(local.id,local.id === 'centro' ? getFirestore(initializeApp({
+      projectId:local.proyecto, apiKey:import.meta.env.VITE_CENTRO_API_KEY, appId:import.meta.env.VITE_CENTRO_APP_ID,
+    },'carta-centro')) : db)
+  }
+  return onSnapshot(doc(cartas.get(local.id),'configuracion_web','carta_publica'), snap => {
+    const datos = snap.data()
+    if (datos?.sede !== local.id || !Array.isArray(datos.platos)) return
+    const platos = datos.platos.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string'
+      && typeof p.category === 'string' && !Object.hasOwn(Object.prototype,p.category) && Number.isFinite(p.price))
+    if (platos.length) cb(platos)
+  }, () => { /* Se mantiene la carta incluida en el despliegue */ })
+}

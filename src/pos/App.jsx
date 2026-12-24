@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useStation } from './context/StationContext'
+import LanchitaPOS from './marina/LanchitaPOS'
 import Layout from './components/Layout'
 import RequireCapability from './components/RequireCapability'
 import { sede } from './sede'
@@ -16,7 +17,7 @@ import { CPESunatView, MaestrosCatalogoView, PlatosMasVendidosView } from './vie
 import { iniciarDemo } from './services/seed'
 
 export default function App() {
-  const { rol, can, salir } = useStation()
+  const { salir, operadorId } = useStation()
   const [ready, setReady] = useState(!sede.demo)
   const [error, setError] = useState('')
 
@@ -38,13 +39,14 @@ export default function App() {
   }
   if (!ready) return <p className="p-6">Cargando {sede.nombre}…</p>
 
-  const defaultRoute = !can('abrirMesas') ? '/almacen' : rol === 'PEDIDOS_P2' ? '/mozo' : '/caja'
+  const defaultRoute = '/caja'
 
   return (
     <Routes>
+      <Route path="caja" element={<LanchitaPOS key={operadorId} />} />
       <Route element={<Layout />}>
         <Route index element={<Navigate to={defaultRoute} replace />} />
-        <Route path="caja" element={<RequireCapability perm="abrirMesas"><ConsolaCajaView /></RequireCapability>} />
+        <Route path="gestion" element={<RequireCapability perm="abrirMesas"><ConsolaCajaView /></RequireCapability>} />
         <Route path="pos" element={<RequireCapability perm="abrirMesas"><ConsolaCajaView /></RequireCapability>} />
         <Route path="mozo" element={<RequireCapability perm="abrirMesas"><ConsolaMozoView /></RequireCapability>} />
         <Route path="historial" element={<RequireCapability perm="historial"><HistorialVentasView /></RequireCapability>} />

@@ -1,3 +1,6 @@
+import { cartaBase, tituloCategoria } from './carta.js'
+import { SEDES } from './pos/sede.js'
+import { observarCarta } from './firebase.js'
 import './index.css';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
@@ -95,8 +98,6 @@ const HERO_STAR_DISHES = [
     badge: 'Plato Bandera',
     badgeColor: 'from-orange-500/20 to-amber-500/10 text-orange-400 border-orange-500/30',
     desc: 'Cortes gruesos de pesca del día, leche de tigre al instante, camote glaseado y choclo tierno.',
-    price: 38,
-    priceDisplay: 'S/ 38.00',
     image: '/images/platos/ceviche-clasico.jpg',
     floatAnimation: 'animate-float-1',
     offsetY: 'lg:-translate-y-4',
@@ -107,8 +108,6 @@ const HERO_STAR_DISHES = [
     badge: 'Más Crocante',
     badgeColor: 'from-amber-500/20 to-orange-500/10 text-amber-300 border-amber-500/30',
     desc: 'Pota, pescado fresco y langostinos crocantes con yucas doradas y salsa tártara de la casa.',
-    price: 42,
-    priceDisplay: 'S/ 42.00',
     image: '/images/platos/chicharron-mixto.jpg',
     floatAnimation: 'animate-float-2',
     offsetY: 'lg:translate-y-6',
@@ -119,8 +118,6 @@ const HERO_STAR_DISHES = [
     badge: 'Fuego Vivo',
     badgeColor: 'from-orange-600/20 to-amber-600/10 text-orange-400 border-orange-600/30',
     desc: 'Salteado al wok con mixtura selecta, culantro de huerto, ají panca y lluvia de parmesano.',
-    price: 45,
-    priceDisplay: 'S/ 45.00',
     image: '/images/platos/arroz-mariscos.jpg',
     floatAnimation: 'animate-float-3',
     offsetY: 'lg:-translate-y-2',
@@ -130,111 +127,6 @@ const HERO_STAR_DISHES = [
 /* =========================================================================
    DATA: CARTA MARINA
    ========================================================================= */
-const MENU = {
-  ceviches: {
-    label: 'Ceviches & Tiraditos',
-    icon: Fish,
-    items: [
-      {
-        id: 'ceviche-clasico-lanchita',
-        name: 'Ceviche Clásico La Lanchita',
-        desc: 'Pesca del día cortada al momento, limón recién exprimido, ají limo y cebolla morada crocante. Con camote glaseado y choclo serrano.',
-        price: 38,
-        chef: true,
-      },
-      {
-        id: 'ceviche-mixto-chimbotano',
-        name: 'Ceviche Mixto Chimbotano',
-        desc: 'Pescado, pulpo, langostinos y conchas en leche de tigre de la casa, con un toque de rocoto y cancha tostada.',
-        price: 45,
-        chef: false,
-      },
-      {
-        id: 'tiradito-aji-amarillo',
-        name: 'Tiradito al Ají Amarillo',
-        desc: 'Láminas finas de pescado bañadas en una crema sedosa de ají amarillo, culantro fresco y aceite de oliva.',
-        price: 40,
-        chef: true,
-      },
-      {
-        id: 'leche-tigre-levantamuertos',
-        name: 'Leche de Tigre Levantamuertos',
-        desc: 'El concentrado más potente del puerto: mariscos, chicharrón de pota y un golpe de rocoto. Ideal para recargar energías.',
-        price: 25,
-        chef: false,
-      },
-    ],
-  },
-  chicharrones: {
-    label: 'Chicharrones & Pescados',
-    icon: Flame,
-    items: [
-      {
-        id: 'chicharron-pescado',
-        name: 'Chicharrón de Pescado',
-        desc: 'Trozos dorados y crujientes por fuera, jugosos por dentro. Con yuca frita, sarsa criolla y salsa tártara artesanal.',
-        price: 36,
-        chef: true,
-      },
-      {
-        id: 'chicharron-mixto-marino',
-        name: 'Chicharrón Mixto Marino',
-        desc: 'Pescado, pota, langostinos y calamar en fritura ligera, acompañados de yucas doradas y nuestra cremita de rocoto.',
-        price: 42,
-        chef: false,
-      },
-      {
-        id: 'pescado-a-lo-macho',
-        name: 'Pescado a lo Macho',
-        desc: 'Filete frito cubierto con una salsa cremosa de mariscos, ají panca y un toque de pisco. Servido con arroz blanco.',
-        price: 48,
-        chef: true,
-      },
-      {
-        id: 'sudado-pescado-norteno',
-        name: 'Sudado de Pescado Norteño',
-        desc: 'Pescado fresco cocido a fuego lento con tomate, cebolla, chicha de jora y ají amarillo. Reconfortante y lleno de sabor.',
-        price: 40,
-        chef: false,
-      },
-    ],
-  },
-  rondas: {
-    label: 'Rondas & Dúos Marinos',
-    icon: Anchor,
-    items: [
-      {
-        id: 'ronda-marina-lanchita',
-        name: 'Ronda Marina La Lanchita',
-        desc: 'Para compartir: ceviche, chicharrón de pescado, arroz con mariscos y causa de langostinos. El festín familiar del puerto.',
-        price: 95,
-        chef: true,
-      },
-      {
-        id: 'duo-ceviche-chicharron',
-        name: 'Dúo Ceviche + Chicharrón',
-        desc: 'La pareja perfecta: ceviche clásico y chicharrón de pescado crocante en un solo plato generoso.',
-        price: 46,
-        chef: true,
-      },
-      {
-        id: 'trio-marino',
-        name: 'Trío Marino',
-        desc: 'Ceviche, arroz con mariscos y jalea mixta. Tres clásicos chimbotanos para quienes lo quieren todo.',
-        price: 55,
-        chef: false,
-      },
-      {
-        id: 'jalea-real-compartir',
-        name: 'Jalea Real para Compartir',
-        desc: 'Montaña de mariscos y pescado frito sobre yuca, coronada con sarsa criolla, limón y salsas de la casa.',
-        price: 68,
-        chef: false,
-      },
-    ],
-  },
-};
-
 /* =========================================================================
    ÍCONOS DE REDES (SVG inline)
    ========================================================================= */
@@ -443,7 +335,12 @@ function Header({ cartCount, onOpenCart }) {
 /* =========================================================================
    2. HERO CINEMÁTICO PREMIUM CON PLATOS FLOTANTES INTERACTIVOS (image_89.png)
    ========================================================================= */
-function Hero({ onAddToCart }) {
+function Hero({ onAddToCart, platos, local }) {
+  const ids = local.id === 'centro' ? ['ceviche_pescado','chicharron_mixto','arroz_mariscos'] : ['cev-1','chi-2','cal-1']
+  const destacados = ids.flatMap((id,i) => {
+    const p = platos.find(p => p.id.split('__')[0] === id)
+    return p ? [{...HERO_STAR_DISHES[i],...p,priceDisplay:'S/ '+p.price.toFixed(2)}] : []
+  })
   const [heroData, setHeroData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -631,7 +528,7 @@ function Hero({ onAddToCart }) {
 
             {/* Contenedor de los 3 platos estrella en cascada/fila */}
             <div className="flex flex-row items-center justify-center gap-4 sm:gap-6 lg:gap-5 overflow-x-auto pb-4 pt-2 lg:overflow-visible no-scrollbar">
-              {HERO_STAR_DISHES.map((dish) => {
+              {destacados.map((dish) => {
 
                 return (
                   <div
@@ -824,7 +721,7 @@ function History() {
 /* =========================================================================
    4. CARTA MARINA CON AGREGADO DIRECTO AL CARRITO
    ========================================================================= */
-function DishCard({ dish, onAddToCart, inCartCount }) {
+function DishCard({ local, dish, onAddToCart, inCartCount }) {
   return (
     <article className="group relative flex flex-col rounded-2xl border border-wood/15 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-wood/40 hover:shadow-2xl hover:shadow-wood-dark/10">
       <div className="flex items-start justify-between gap-4">
@@ -832,7 +729,7 @@ function DishCard({ dish, onAddToCart, inCartCount }) {
           {dish.name}
         </h3>
         <span className="shrink-0 rounded-lg bg-amber-50 px-3 py-1 font-display text-lg font-bold text-wood">
-          S/. {dish.price}
+          S/ {dish.price.toFixed(2)}
         </span>
       </div>
 
@@ -863,7 +760,7 @@ function DishCard({ dish, onAddToCart, inCartCount }) {
         <WhatsAppButton
           variant="outline"
           className="w-full text-xs py-2"
-          message={`Hola La Lanchita, quiero pedir: ${dish.name} (S/. ${dish.price})`}
+          message={`Hola La Lanchita ${local.nombre}, quiero pedir: ${dish.name} (S/. ${dish.price})`}
         >
           Pedir por WhatsApp directo
         </WhatsAppButton>
@@ -872,9 +769,16 @@ function DishCard({ dish, onAddToCart, inCartCount }) {
   );
 }
 
-function MenuSection({ onAddToCart, cart }) {
-  const [active, setActive] = useState('ceviches');
-  const current = MENU[active];
+function MenuSection({ onAddToCart, cart, platos, local, cambiar }) {
+  const MENU = {}
+  for (const p of platos) {
+    const label = tituloCategoria(p.category)
+    MENU[p.category] ||= {label,icon:/bebida|tragos|bar/i.test(label) ? Wine : /caliente|fondo|chicharr/i.test(label) ? Flame : Fish,items:[]}
+    MENU[p.category].items.push({...p,desc:local.nombre,chef:false})
+  }
+  const [tab,setActive] = useState('')
+  const active = Object.hasOwn(MENU,tab) ? tab : Object.keys(MENU)[0]
+  const current = MENU[active] || {items:[]}
 
   return (
     <section id="carta" className="scroll-mt-28 bg-gradient-to-b from-[#F6F0E4] to-ivory py-20 sm:py-28">
@@ -885,6 +789,12 @@ function MenuSection({ onAddToCart, cart }) {
           subtitle="Recetas que han pasado de generación en generación, preparadas con la pesca fresca que llega cada mañana."
         />
 
+        <div aria-label="Sede de la carta" role="group" className="mx-auto mb-7 flex w-fit gap-1 rounded-2xl border border-wood/20 bg-white p-1 shadow-sm">
+          {SEDES.map(s => <button key={s.id} aria-pressed={s.id === local.id} onClick={() => cambiar(s)}
+            className={'flex items-center gap-1.5 rounded-xl px-3 py-3 text-sm font-bold ' + (s.id === local.id ? 'bg-wood-dark text-amber-100' : 'text-wood-dark')}>
+            <MapPin size={16}/>{s.nombre}
+          </button>)}
+        </div>
         {/* Tabs */}
         <div
           role="tablist"
@@ -916,7 +826,7 @@ function MenuSection({ onAddToCart, cart }) {
 
         <div key={active} role="tabpanel" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {current.items.map((dish) => (
-            <DishCard
+            <DishCard local={local}
               key={dish.id || dish.name}
               dish={dish}
               onAddToCart={onAddToCart}
@@ -1239,7 +1149,7 @@ function Footer() {
 /* =========================================================================
    SISTEMA DE CARRITO DE PEDIDOS ('TU PEDIDO' S/ 0.00 Y WHATSAPP ESTRUCTURADO)
    ========================================================================= */
-function CartDrawer({ isOpen, onClose, cart, onUpdateQuantity, onRemoveItem, onClearCart }) {
+function CartDrawer({ local, isOpen, onClose, cart, onUpdateQuantity, onRemoveItem, onClearCart }) {
   const items = Object.values(cart);
   const total = items.reduce((acc, curr) => acc + curr.item.price * curr.count, 0);
 
@@ -1247,7 +1157,7 @@ function CartDrawer({ isOpen, onClose, cart, onUpdateQuantity, onRemoveItem, onC
   const handleCheckoutWhatsApp = () => {
     if (items.length === 0) return;
 
-    let text = `🌊 *PEDIDO LA LANCHITA - WEB OFICIAL*\n`;
+    let text = `🌊 *PEDIDO LA LANCHITA - ${local.nombre}*\n`;
     text += `¡Hola! Deseo realizar el siguiente pedido marino:\n\n`;
 
     items.forEach((entry, idx) => {
@@ -1454,6 +1364,16 @@ function FloatingOrderWidget({ cart, onOpenCart }) {
    PÁGINA PRINCIPAL
    ========================================================================= */
 export default function LaLanchita() {
+  const [local,cambiar] = useState(() => SEDES.find(s => s.id === new URLSearchParams(window.location.search).get('sede')) || SEDES[1])
+  return <WebSede key={local.id} local={local} cambiar={cambiar} />
+}
+
+function WebSede({local, cambiar}) {
+  const [platos,setPlatos] = useState(() => cartaBase(local.id))
+  useEffect(() => observarCarta(local,setPlatos),[local])
+  useEffect(() => {
+    if (window.location.hash === '#carta') document.getElementById('carta')?.scrollIntoView()
+  },[local])
   const [cart, setCart] = useState({});
   const [isCartOpen, setIsCartOpen] = useState(false);
 
@@ -1512,9 +1432,9 @@ export default function LaLanchita() {
         onOpenCart={() => setIsCartOpen(true)}
       />
       <main>
-        <Hero onAddToCart={handleAddToCart} />
+        <Hero platos={platos} local={local} onAddToCart={handleAddToCart} />
         <History />
-        <MenuSection onAddToCart={handleAddToCart} cart={cart} />
+        <MenuSection platos={platos} local={local} cambiar={cambiar} onAddToCart={handleAddToCart} cart={cart} />
         <Terrace />
         <Location />
       </main>
@@ -1527,7 +1447,7 @@ export default function LaLanchita() {
       />
 
       {/* Drawer modal de Tu Pedido */}
-      <CartDrawer
+      <CartDrawer local={local}
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         cart={cart}

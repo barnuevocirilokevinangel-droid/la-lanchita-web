@@ -5,7 +5,7 @@ export const ambientes = esNuevo
   ? [
       { id: 'SALON', label: 'Salón', piso: 1 },
       { id: 'TERRAZA', label: 'Terraza', piso: 3 },
-      { id: 'KARAOKE', label: 'Karaoke', piso: 3 },
+      { id: 'KARAOKE', label: '3er Piso Karaoke', piso: 3 },
       { id: 'LLEVAR', label: 'Para Llevar', piso: 1 },
     ]
   : [

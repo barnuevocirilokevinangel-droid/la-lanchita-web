@@ -27,13 +27,13 @@ export default function Entrada() {
               <a className="btn mt-auto justify-between bg-blue-800 text-white hover:bg-blue-900" href={'/pos/' + s.id}>
                 Iniciar sesión <ArrowRight size={17} />
               </a>
-              <a className="mt-4 text-center text-sm font-semibold text-blue-800 hover:underline" href={'/pos/' + s.id + '/demo'}>
-                Probar en modo local
+              <a className="btn mt-3 justify-center bg-amber-400 text-slate-900 hover:bg-amber-300" href={'/pos/' + s.id + '/demo'}>
+                Abrir demo con Don Marco
               </a>
             </section>
           ))}
         </div>
-        <p className="mt-4 text-sm text-slate-600">El modo local guarda las pruebas en este navegador. No registra ventas reales.</p>
+        <p className="mt-4 text-sm text-slate-600">La demo guarda las pruebas en este navegador. No registra ventas reales.</p>
         <a href="/" className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:underline">
           <ArrowLeft size={16} /> Volver a la web
         </a>

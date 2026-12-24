@@ -23,6 +23,7 @@ function Acceso({ children }) {
 
 export default function Terminal() {
   const [perfil, setPerfil] = useState(null)
+  const [bloqueado, setBloqueado] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(Boolean(auth))
 
@@ -32,6 +33,7 @@ export default function Terminal() {
     const unsubscribe = onAuthStateChanged(auth, async user => {
       const actual = ++version
       setPerfil(null)
+      setBloqueado(null)
       if (!user) return setBusy(false)
       try {
         const snap = await getDocFromServer(doc(db, 'pos_operadores', user.uid))
@@ -40,7 +42,9 @@ export default function Terminal() {
         if (!datos?.activo || !Object.hasOwn(PERFILES_OPERADOR, datos.perfil)) {
           throw new Error('Perfil no habilitado')
         }
-        setPerfil(datos.perfil)
+        // El PIN de turno solo desbloquea al usuario ya autenticado en esta sede.
+        if (datos.pinTurno) setBloqueado({perfil:datos.perfil,pin:String(datos.pinTurno)})
+        else setPerfil(datos.perfil)
       } catch {
         if (actual !== version) return
         setError('No se pudo verificar el perfil de esta sede. Revisa tu acceso y conexión.')
@@ -65,6 +69,24 @@ export default function Terminal() {
     }
   }
 
+  if (bloqueado) {
+    return <Acceso>
+      <form className="space-y-4" onSubmit={event => {
+        event.preventDefault()
+        if (event.currentTarget.elements.pin.value !== bloqueado.pin) return setError('PIN incorrecto')
+        setPerfil(bloqueado.perfil)
+        setBloqueado(null)
+        setError('')
+      }}>
+        <label className="block text-sm">PIN de turno · {PERFILES_OPERADOR[bloqueado.perfil].nombre}
+          <input required autoComplete="off" name="pin" type="password" inputMode="numeric" className="input mt-1"/>
+        </label>
+        {error && <p role="alert" className="text-rose-700">{error}</p>}
+        <button className="btn-primary w-full">Abrir turno</button>
+        <button className="btn-secondary w-full" type="button" onClick={() => signOut(auth)}>Cambiar de operador</button>
+      </form>
+    </Acceso>
+  }
   if (!sede.demo && !perfil) {
     return (
       <Acceso>
