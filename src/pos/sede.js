@@ -20,3 +20,17 @@ export function resolverRuta(path) {
 
 export const sede = resolverRuta(globalThis.location?.pathname || '/')
 export const esNuevo = sede?.id === 'nuevo-chimbote'
+
+export const rucActual = () => globalThis.localStorage?.getItem(sede.prefijo + 'ruc') || sede.ruc
+
+export function cambiarSede(id, operador) {
+  if (!['ADMIN', 'GERENCIA'].includes(operador.rol) || !SEDES.some(s => s.id === id) || id === sede.id) return
+  const destino = resolverRuta('/pos/' + id + (sede.demo ? '/demo' : ''))
+  if (destino.demo) {
+    const marco = operador.rol === 'GERENCIA'
+    const perfil = id === 'centro' ? (marco ? 'marco' : 'cynthia') : (marco ? 'don_marco' : 'cynthia_admin')
+    localStorage.setItem(destino.prefijo + 'user', perfil)
+  }
+  // La sesión operativa debe validarse en el proyecto Firebase de destino.
+  window.location.assign(destino.base)
+}

@@ -2,7 +2,7 @@
  * Mesas, comandas, pre-cuentas, cambio de mesa, anulaciones, envío SUNAT (Nubefact)
  * y cobro blindado con trazabilidad en `historial_ventas`, `historial_caja` y `kardex_inventario`.
  */
-import { esNuevo } from '../sede.js'
+import { esNuevo, rucActual } from '../sede.js'
 import { combinarMesas, mesasBase } from '../data/mesas.js'
 import { productoNuevo, ventaNuevo } from '../data/adaptarNuevo.js'
 import { guardarSaldo, leerInsumo } from './inventario.js'
@@ -434,7 +434,8 @@ export async function registrarVenta({
         modalidad: mesa.modalidad || (pisoReal === 2 ? 'PISO_2' : 'PRINCIPAL'),
         piso: pisoReal,
         area: area || mesa.modalidad?.toLowerCase() || (pisoReal === 3 ? 'terraza' : 'salon'),
-        ...(pagos ? { pagos, dividida: pagos.length > 1, ruc: ruc || null } : {}),
+        ruc: ruc || rucActual(),
+        ...(pagos ? { pagos, dividida: pagos.length > 1 } : {}),
         items,
         total: totalContable, // S/ 0.00 en Consumo Personal
         valorComercial, // Valor comercial real para auditoría gerencial

@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 import Modal from './Modal'
 import { useStation } from '../context/StationContext'
-import { sede, esNuevo } from '../sede'
+import { sede, esNuevo, SEDES, cambiarSede, rucActual } from '../sede'
 import { store } from '../services/db'
 import { hoyISO, PEN } from '../services/format'
 import { subscribeMesas, subscribeVentasDia } from '../services/ventas'
@@ -59,6 +59,12 @@ const MENU_ERP = [
       ...(!esNuevo ? [{ to: '/almacen', label: 'Almacén Don Marco', group: 'Logística', perm: 'almacen' }] : []),
       { to: '/almacen', label: 'Insumos y Stock', group: 'Logística', perm: 'almacen' },
       { to: '/maestros', label: 'Productos / Carta', group: 'Logística' },
+      ...(esNuevo ? [
+        { to: '/carta', label: 'Productos y recetas', group: 'Logística', perm: 'almacen' },
+        { to: '/insumos', label: 'Gestión de insumos', group: 'Logística', perm: 'almacen' },
+        { to: '/produccion', label: 'Producción', group: 'Logística', perm: 'almacen' },
+        { to: '/kardex', label: 'Kardex por zona', group: 'Logística', perm: 'almacen' },
+      ] : []),
       { to: '/auditoria', label: 'Kardex Valorizado', group: 'Logística', perm: 'auditoria' },
     ],
   },
@@ -80,6 +86,8 @@ const MENU_ERP = [
       { to: '/caja', label: 'Consola Caja', group: 'Ventas', perm: 'abrirMesas' },
       { to: '/mozo', label: 'Consola Mozo', group: 'Ventas', perm: 'abrirMesas' },
       { to: '/historial', label: 'Liquidaciones / Historial', group: 'Ventas', perm: 'historial' },
+      { to: '/flujo', label: 'Flujo de Caja', group: 'Ventas', perm: 'gastos' },
+      { to: '/arqueos', label: 'Arqueos y cierres', group: 'Ventas', perm: 'cierre' },
       { to: '/cpe', label: 'Clientes / RUC', group: 'Ventas', perm: 'facturar' },
     ],
   },
@@ -107,6 +115,7 @@ const MENU_ERP = [
 ]
 
 const ROUTE_META = {
+  ...Object.fromEntries(MENU_ERP.flatMap(g => g.items.map(i => [i.to,{title:i.label,group:i.group}]))),
   '/caja': { title: 'Consola Caja', group: 'Ventas' },
   '/pos': { title: 'Consola Caja', group: 'Ventas' },
   '/mozo': { title: 'Consola Mozo', group: 'Ventas' },
@@ -150,6 +159,9 @@ export default function Layout() {
   // Los cambios de perfil sin autenticación se limitan a la demo.
   const [modalOperador, setModalOperador] = useState(false)
   const [perfilSeleccionado, setPerfilSeleccionado] = useState(operadorId)
+  const [pin, setPin] = useState('')
+  const [pinError, setPinError] = useState('')
+  const pinDemo = String(7401 + Object.keys(perfilesDisponibles).indexOf(perfilSeleccionado))
 
   // Multi-Tabs en la parte superior del contenido
   const [tabs, setTabs] = useState(() =>
@@ -222,15 +234,18 @@ export default function Layout() {
 
   const abrirModalOperador = () => {
     if (!sede.demo) return
+    setPin('')
+    setPinError('')
     setPerfilSeleccionado(operadorId)
     setModalOperador(true)
   }
 
   const confirmarCambioOperador = e => {
     e.preventDefault()
+    if (!sede.demo || pin !== pinDemo) return setPinError('PIN incorrecto')
     const perfil = cambiarOperador(perfilSeleccionado)
     setModalOperador(false)
-    navigate(perfil.rol === 'COCINA' ? '/almacen' : perfil.permisos.cobrar ? '/caja' : '/mozo')
+    navigate(perfil.rol === 'COCINA' ? '/almacen' : perfil.permisos.cobrar && role.id === 'CAJA_P1' ? '/caja' : '/mozo')
   }
 
   return (
@@ -365,6 +380,7 @@ export default function Layout() {
                 <div className="text-sm font-black tracking-tight text-slate-900 leading-none">LA LANCHITA</div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-700">
                   {sede.nombre} · {sede.demo ? 'DEMO LOCAL' : 'ERP'}
+                  <div className="text-slate-500 normal-case">RUC {rucActual()}</div>
                 </div>
               </div>
             </button>
@@ -401,7 +417,13 @@ export default function Layout() {
 
           {/* Derecha: Indicador de Sucursal, Usuario Interactivo y Badges con Contadores */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <button type="button" onClick={salir} className="font-bold text-blue-700 hover:underline">{sede.demo ? 'Cambiar sede' : 'Cerrar sesión'}</button>
+            {['ADMIN','GERENCIA'].includes(perfilActivo.rol) && (
+              <select aria-label="Sede" value={sede.id} onChange={e => cambiarSede(e.target.value, perfilActivo)}
+                className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-bold text-blue-900">
+                {SEDES.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+              </select>
+            )}
+            <button type="button" onClick={salir} className="font-bold text-blue-700 hover:underline">{sede.demo ? 'Salir' : 'Cerrar sesión'}</button>
             {/* Badges con contadores */}
             <button
               type="button"
@@ -513,11 +535,11 @@ export default function Layout() {
 
         {/* ÁREA DE CONTENIDO PRINCIPAL */}
         <main className="min-h-0 flex-1 overflow-auto">
-          {anteriores.length > 0 && (
+          {anteriores.some(c => !mesas.some(m => m.cuentaAnterior === c.id)) && (
             <aside className="m-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
               <strong>Hay cuentas abiertas en el POS anterior de Nuevo Chimbote.</strong>
               <p>Termina de atenderlas allí para evitar cobros duplicados.</p>
-              <ul>{anteriores.map(c => <li key={c.id}>{c.nombre} · {PEN(c.total)} · {c.responsable}</li>)}</ul>
+              <ul>{anteriores.filter(c => !mesas.some(m => m.cuentaAnterior === c.id)).map(c => <li key={c.id}>{c.nombre} · {PEN(c.total)} · {c.responsable}</li>)}</ul>
             </aside>
           )}
           <Outlet />
@@ -558,7 +580,7 @@ export default function Layout() {
                     <button
                       type="button"
                       key={p.id}
-                      onClick={() => setPerfilSeleccionado(p.id)}
+                      onClick={() => { setPerfilSeleccionado(p.id); setPin(''); setPinError('') }}
                       className={`flex flex-col rounded-xl border-2 p-3 text-left transition ${
                         sel
                           ? 'border-blue-600 bg-blue-50/60 shadow-2xs'
@@ -575,6 +597,11 @@ export default function Layout() {
               </div>
             </div>
 
+            <label className="label block">PIN de operador · Demo {pinDemo}
+              <input type="password" inputMode="numeric" autoComplete="off" maxLength={4} className="input mt-1"
+                value={pin} onChange={e => setPin(e.target.value)} />
+            </label>
+            {pinError && <p role="alert" className="text-sm text-rose-700">{pinError}</p>}
             <div className="flex items-center gap-2 rounded-lg bg-slate-100 p-2.5 text-xs text-slate-600">
               <ShieldCheck size={16} className="shrink-0 text-emerald-600" />
               <span>

@@ -42,6 +42,10 @@ export const buildComprobante = (venta) => {
     ['Método', metodo],
     ['Cajero(a)', venta.operador],
   ]
+  if (venta.pagos?.length > 1) venta.pagos.forEach((p,i) => {
+    const medio = METODOS_PAGO.find(m => m.id === p.metodo)?.label || p.metodo
+    meta.push(['Persona ' + (i+1), medio + ' · ' + PEN(p.monto)])
+  })
   if (venta.numeroComanda) meta.unshift(['Comanda', venta.numeroComanda])
   if (venta.comprobante?.codigo) meta.unshift(['Comprobante', venta.comprobante.codigo])
   if (venta.comprobante?.clienteDoc) {
@@ -63,8 +67,9 @@ export const buildComprobante = (venta) => {
 
   return {
     tipo: 'COMPROBANTE',
+    ruc: venta.ruc,
     printer: 'USB_LOCAL',
-    titulo: titulos[venta.comprobante?.tipo] || 'COMPROBANTE DE VENTA',
+    titulo: venta.estado === 'ANULADA' ? 'VENTA ANULADA' : titulos[venta.comprobante?.tipo] || 'COMPROBANTE DE VENTA',
     subtitulo: venta.sunatEstado === 'PENDIENTE_ENVIO' ? 'Representación impresa · Pendiente envío SUNAT' : null,
     meta,
     lineas: lineasDeItems(venta.items),

@@ -1,5 +1,5 @@
 import { opciones } from '../../carta.js'
-import { esNuevo, sede } from '../sede.js'
+import { esNuevo } from '../sede.js'
 import { insumoNuevo, pagos } from '../data/adaptarNuevo.js'
 import { buildAuditMeta, store } from '../services/db.js'
 import { leerInsumo, guardarSaldo } from '../services/inventario.js'
@@ -117,5 +117,3 @@ export async function anular(venta, motivo, actor) {
       categoria:'Anulación', monto:venta.total, metodoPago:venta.metodoPago})
   })
 }
-
-export const rucActual = () => localStorage.getItem(sede.prefijo + 'ruc') || sede.ruc

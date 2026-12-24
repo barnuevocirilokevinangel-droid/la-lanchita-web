@@ -13,7 +13,7 @@ Una app Vite y React con la web pública y la interfaz de Centro para los dos PO
 
 Con Node 24, ejecutar `npm ci`, `npm test`, `npm run lint` y `npm run build`. Usar `npm run dev` para desarrollar o `npm run preview` para revisar la compilación. En Vercel seleccionar este repositorio, framework Vite y salida `dist`. El archivo `vercel.json` permite refrescar rutas internas.
 
-En `/pos`, **Abrir demo con Don Marco** abre `/pos/centro/demo` o `/pos/nuevo-chimbote/demo`. El administrador cambia de local desde el encabezado. En demo, Salir permite elegir un operador y muestra su PIN de prueba. Cada demo guarda operaciones únicamente en su propio espacio de localStorage. Incluye los catálogos iniciales y permite alternar perfiles para hacer pruebas. Su contenido estático está incluido en el código del navegador. No usar datos de clientes para las pruebas.
+En `/pos`, **Abrir demo con Don Marco** abre `/pos/centro/demo` o `/pos/nuevo-chimbote/demo`. El administrador cambia de local desde el encabezado. En demo, el botón del operador permite elegir otro perfil y muestra su PIN de prueba. Cada demo guarda operaciones únicamente en su propio espacio de localStorage. Incluye los catálogos iniciales y permite alternar perfiles para hacer pruebas. Su contenido estático está incluido en el código del navegador. No usar datos de clientes para las pruebas.
 
 ## Habilitar la operación real
 
@@ -39,6 +39,6 @@ La ruta operativa requiere sesión y perfil activo. El campo opcional `pinTurno`
 
 ## Carta y tickets
 
-La web usa los mismos productos y variantes que el POS. En Admin se puede publicar una copia de la carta con identificador, nombre, categoría y precio. La web lee configuracion_web/carta_publica del proyecto de la sede seleccionada y, si falta, conserva la carta incluida en el despliegue. La edición de platos por un administrador de Nuevo Chimbote también publica los cambios. Los cambios de demo quedan en el navegador.
+La web usa los mismos productos y variantes que el POS. En Productos y recetas de Nuevo Chimbote se puede publicar una copia de la carta con identificador, nombre, categoría y precio. La web lee configuracion_web/carta_publica del proyecto de la sede seleccionada y, si falta, conserva la carta incluida en el despliegue. La edición de platos por un administrador de Nuevo Chimbote también publica los cambios. Los cambios de demo quedan en el navegador.
 
-Los tickets muestran el RUC por sede. Centro admite VITE_CENTRO_RUC y Nuevo Chimbote admite VITE_NUEVO_RUC. Admin permite personalizarlo en el dispositivo actual. Las rutas de demostración usan otro almacenamiento, separado también por sede. El módulo Admin conserva el acceso a la consola de gestión, los pedidos de mozo, el almacén y la auditoría.
+Los tickets muestran el RUC por sede. Centro admite VITE_CENTRO_RUC y Nuevo Chimbote admite VITE_NUEVO_RUC. Configuración permite personalizarlo en el dispositivo actual. Las rutas de demostración usan otro almacenamiento, separado también por sede. El menú lateral original de Centro da acceso a la consola de caja, los pedidos de mozo, el almacén y la auditoría en las dos sedes.

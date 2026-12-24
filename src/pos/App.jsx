@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useStation } from './context/StationContext'
-import LanchitaPOS from './marina/LanchitaPOS'
 import Layout from './components/Layout'
 import RequireCapability from './components/RequireCapability'
-import { sede } from './sede'
+import { sede, esNuevo } from './sede'
 import ConsolaCajaView from './views/ConsolaCajaView'
 import ConsolaMozoView from './views/ConsolaMozoView'
 import HistorialVentasView from './views/HistorialVentasView'
@@ -16,8 +15,14 @@ import ConfigView from './views/ConfigView'
 import { CPESunatView, MaestrosCatalogoView, PlatosMasVendidosView } from './views/ModulosERPView'
 import { iniciarDemo } from './services/seed'
 
+const OperacionesView = lazy(() => import('./marina/OperacionesView'))
+const operaciones = [
+  ['flujo','gastos'], ['arqueos','cierre'],
+  ...(esNuevo ? [['produccion','almacen'],['insumos','almacen'],['carta','almacen'],['kardex','almacen']] : []),
+]
+
 export default function App() {
-  const { salir, operadorId } = useStation()
+  const { salir, operadorId, rol, can } = useStation()
   const [ready, setReady] = useState(!sede.demo)
   const [error, setError] = useState('')
 
@@ -39,14 +44,21 @@ export default function App() {
   }
   if (!ready) return <p className="p-6">Cargando {sede.nombre}…</p>
 
-  const defaultRoute = '/caja'
+  const defaultRoute = !can('abrirMesas') ? '/almacen' : rol === 'PEDIDOS_P2' ? '/mozo' : '/caja'
 
   return (
     <Routes>
-      <Route path="caja" element={<LanchitaPOS key={operadorId} />} />
-      <Route element={<Layout />}>
+      <Route element={<Layout key={operadorId} />}>
         <Route index element={<Navigate to={defaultRoute} replace />} />
-        <Route path="gestion" element={<RequireCapability perm="abrirMesas"><ConsolaCajaView /></RequireCapability>} />
+        {operaciones.map(([modulo, permiso]) => (
+          <Route key={modulo} path={modulo} element={<RequireCapability perm={permiso}>
+            <Suspense fallback={<p className="p-4">Cargando…</p>}>
+              <OperacionesView key={modulo} modulo={modulo} />
+            </Suspense>
+          </RequireCapability>} />
+        ))}
+        <Route path="gestion" element={<Navigate to="/caja" replace />} />
+        <Route path="caja" element={<RequireCapability perm="abrirMesas"><ConsolaCajaView /></RequireCapability>} />
         <Route path="pos" element={<RequireCapability perm="abrirMesas"><ConsolaCajaView /></RequireCapability>} />
         <Route path="mozo" element={<RequireCapability perm="abrirMesas"><ConsolaMozoView /></RequireCapability>} />
         <Route path="historial" element={<RequireCapability perm="historial"><HistorialVentasView /></RequireCapability>} />

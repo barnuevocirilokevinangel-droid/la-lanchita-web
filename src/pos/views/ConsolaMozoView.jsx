@@ -113,7 +113,23 @@ export default function ConsolaMozoView() {
     })
   }, [productos, catMozo, busqueda])
 
+  const nuevaSubcuenta = async () => {
+    if (!mesa) return
+    const base = mesa.nombreMesa.split(' - Cuenta ')[0]
+    const origen = mesas.find(m => m.nombreMesa === base) || mesa
+    const existentes = mesas.filter(m=>m.nombreMesa?.startsWith(base + ' - Cuenta '))
+    const libre = existentes.find(m=>!m.comanda?.items?.length)
+    if (libre) return setMesaId(libre.id)
+    const n = Math.max(0,...existentes.map(m=>Number(m.nombreMesa.split(' - Cuenta ')[1]) || 0))+1
+    const sub = {...origen,id:origen.id+'_cuenta_'+n,nombreMesa:base+' - Cuenta '+n,comanda:null}
+    try {
+      await guardarComanda(sub,[],{operador,operadorId,estacion:rol})
+      setMesaId(sub.id)
+    } catch(e) { setAviso(e.message) }
+  }
+
   const actualizar = (nuevos) => {
+    if (mesa?.comanda?.split?.pagos?.length) return setAviso('La cuenta tiene pagos parciales. Completa el cobro antes de modificarla.')
     if (!mesa) return
     return guardarComanda(mesa, nuevos, { operador, operadorId, estacion: rol }).catch(e => setAviso(e.message))
   }
@@ -227,6 +243,7 @@ export default function ConsolaMozoView() {
               {mesa ? mesa.nombreMesa || `Mesa ${mesa.numero}` : 'Ninguna'}
             </div>
           </div>
+          {esNuevo && mesa && <button type="button" className="btn-secondary text-xs" onClick={nuevaSubcuenta}>+ Subcuenta</button>}
           {mesa?.comanda && (
             <div className="text-xs text-slate-600">
               <div className="font-mono font-bold text-blue-800">{mesa.comanda.numeroComanda}</div>

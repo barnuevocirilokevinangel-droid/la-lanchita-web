@@ -1,4 +1,4 @@
-import { sede } from '../sede.js'
+import { sede, rucActual } from '../sede.js'
 import { createPortal } from 'react-dom'
 import { Ban, Printer, X } from 'lucide-react'
 import { useStation } from '../context/StationContext'
@@ -34,6 +34,7 @@ export default function TicketPrint({ ticket, onClose }) {
     <>
       <div className="mb-2 text-center">
         <div className="text-base font-bold">LA LANCHITA - {sede.nombre.toUpperCase()}</div>
+        <div>RUC {ticket.ruc || rucActual()}</div>
         <div>{sede.demo ? 'DEMO · SIN VALOR' : 'Cevichería'}</div>
         <div className="mt-1 font-bold">{ticket.titulo}</div>
         {ticket.subtitulo && <div className="text-[10px]">{ticket.subtitulo}</div>}

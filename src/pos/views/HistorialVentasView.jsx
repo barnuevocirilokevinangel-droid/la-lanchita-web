@@ -1,3 +1,4 @@
+import { anular } from '../marina/datos.js'
 import { useEffect, useMemo, useState } from 'react'
 import { History, Printer, Search } from 'lucide-react'
 import TicketPrint from '../components/TicketPrint'
@@ -110,6 +111,14 @@ export default function HistorialVentasView() {
     }
   }, [filtrados])
 
+  const anularVenta = async venta => {
+    const motivo = window.prompt('Motivo de anulación de ' + venta.comprobanteCodigo + ' y devolución al inventario')
+    if (!motivo?.trim()) return
+    try {
+      await anular(venta,motivo.trim(),{operador:station.operador,operadorId:station.operadorId,estacion:station.rol})
+    } catch (e) { window.alert(e.message) }
+  }
+
   const reimprimir = (reg) => {
     if (reg.esPrecuentaActiva) {
       setTicket(buildPrecuenta(reg.mesaRef, station))
@@ -186,6 +195,7 @@ export default function HistorialVentasView() {
           <label className="label">Estado</label>
           <select className="input" value={estado} onChange={(e) => setEstado(e.target.value)}>
             <option value="TODOS">Todos (Cobradas, Pre-cuenta, Consumo)</option>
+            <option value="ANULADA">Anuladas</option>
             <option value="COBRADA">Cobradas</option>
             <option value="ANULADA">Anuladas</option>
             <option value="PRECUENTA">En Pre-cuenta / Abiertas</option>
@@ -286,6 +296,7 @@ export default function HistorialVentasView() {
                   >
                     <Printer size={14} /> Reimprimir
                   </button>
+                  {r.estado === 'COBRADA' && station.can('anular') && <button className="btn-secondary mt-1 text-xs text-rose-700" onClick={()=>anularVenta(r)}>Anular</button>}
                 </td>
               </tr>
             ))}

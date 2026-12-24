@@ -55,7 +55,10 @@ test('Cobro de cocina y barra con descuento único y liberación de la mesa', as
     INITIAL_SUPPLIES.find(s => s.id === 'insumo_cerveza_pilsen').stock - 2)
   const ticket = buildComprobante(venta)
   assert.ok(ticket.meta.some(([, valor]) => valor === 'Barra 01 · Piso 3'))
-  assert.ok(ticket.meta.some(([, valor]) => valor === 'Yape/Plin'))
+  assert.ok(ticket.meta.some(([campo, valor]) => campo === 'Método' && valor === 'Yape'))
+  assert.equal(ticket.ruc, '20608945123')
+  const plin = buildComprobante({ ...venta, metodoPago: 'PLIN' })
+  assert.ok(plin.meta.some(([campo, valor]) => campo === 'Método' && valor === 'Plin'))
   let kardex
   const unsub = subscribeKardexInventario(rows => { kardex = rows })
   await new Promise(resolve => setImmediate(resolve))

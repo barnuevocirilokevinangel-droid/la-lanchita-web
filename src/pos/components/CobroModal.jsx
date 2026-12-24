@@ -1,3 +1,5 @@
+import { esNuevo } from '../sede'
+import { pagos as equivalencias } from '../data/adaptarNuevo'
 import { useEffect, useRef, useState } from 'react'
 import { Banknote, CreditCard, Loader2, Smartphone, UserCheck } from 'lucide-react'
 import Modal from './Modal'
@@ -7,12 +9,22 @@ import { PEN, round2 } from '../services/format'
 import { listarPersonal, registrarVenta, totalComanda } from '../services/ventas'
 import { abrirGaveta } from '../services/hardware'
 
-const ICONS = { EFECTIVO: Banknote, VISA: CreditCard, YAPE: Smartphone, CONSUMO_PERSONAL: UserCheck }
+const ICONS = { EFECTIVO: Banknote, VISA: CreditCard, YAPE: Smartphone, PLIN: Smartphone, CONSUMO_PERSONAL: UserCheck }
 
 /** Cobro final blindado con bloqueo de concurrencia contra doble clic. */
 export default function CobroModal({ mesa, onClose, onPaid }) {
   const { rol, operador, operadorId, can } = useStation()
   const total = totalComanda(mesa.comanda?.items)
+  const parcial = mesa.comanda?.split
+  const [dividir, setDividir] = useState(Boolean(parcial?.pagos?.length))
+  const [personas, setPersonas] = useState(parcial?.n || 2)
+  const [medios, setMedios] = useState({})
+  const parte = Math.floor(round2(total) * 100 / personas) / 100
+  const pagos = Array.from({length: personas}, (_,i) => {
+    const pagado = parcial?.pagos?.find(p=>(p.idx ?? p.persona - 1) === i)
+    return {persona:i+1, metodo:equivalencias[pagado?.metodo] || pagado?.metodo || medios[i] || 'EFECTIVO',
+      monto:pagado?.monto ?? (i === personas-1 ? round2(total - parte*(personas-1)) : parte)}
+  })
   const [metodo, setMetodo] = useState('EFECTIVO')
   const [trabajador, setTrabajador] = useState('')
   const [personal, setPersonal] = useState([])
@@ -28,7 +40,7 @@ export default function CobroModal({ mesa, onClose, onPaid }) {
     listarPersonal().then(setPersonal)
   }, [])
 
-  const esConsumo = metodo === 'CONSUMO_PERSONAL'
+  const esConsumo = !dividir && metodo === 'CONSUMO_PERSONAL'
   const vuelto = round2((Number(recibido) || total) - total)
 
   const validar = () => {
@@ -37,7 +49,7 @@ export default function CobroModal({ mesa, onClose, onPaid }) {
     if (!esConsumo && tipoComp === 'FACTURA' && !/^\d{11}$/.test(clienteDoc)) return 'La factura requiere RUC de 11 dígitos.'
     if (!esConsumo && tipoComp === 'FACTURA' && !clienteNombre.trim()) return 'La factura requiere razón social.'
     if (!esConsumo && tipoComp === 'BOLETA' && clienteDoc && !/^\d{8}$/.test(clienteDoc)) return 'DNI inválido (8 dígitos).'
-    if (metodo === 'EFECTIVO' && recibido && Number(recibido) < total) return 'El monto recibido es menor al total.'
+    if (!dividir && metodo === 'EFECTIVO' && recibido && Number(recibido) < total) return 'El monto recibido es menor al total.'
     return ''
   }
 
@@ -52,17 +64,18 @@ export default function CobroModal({ mesa, onClose, onPaid }) {
     try {
       const venta = await registrarVenta({
         mesaId: mesa.id,
-        metodoPago: metodo,
+        metodoPago: dividir ? 'MIXTO' : metodo,
+        pagos: dividir ? pagos : undefined,
         trabajador: esConsumo ? trabajador : null,
         comprobante: esConsumo
           ? null
           : { tipo: tipoComp, clienteDoc: clienteDoc || null, clienteNombre: clienteNombre || null },
-        montoRecibido: Number(recibido) || total,
+        montoRecibido: dividir ? null : Number(recibido) || total,
         operador,
         operadorId,
         estacion: rol,
       })
-      if (metodo === 'EFECTIVO') await abrirGaveta(rol)
+      if (dividir ? pagos.some(p=>p.metodo === 'EFECTIVO') : metodo === 'EFECTIVO') await abrirGaveta(rol)
       onPaid(venta)
     } catch (e) {
       setError(e.message)
@@ -110,7 +123,22 @@ export default function CobroModal({ mesa, onClose, onPaid }) {
 
         <div>
           <label className="label">Método de pago / liquidación</label>
-          <div className="grid grid-cols-2 gap-2">
+          {esNuevo && <label className="mb-2 flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={dividir} disabled={saving || Boolean(parcial?.pagos?.length)}
+              onChange={e=>setDividir(e.target.checked)} /> Dividir cuenta
+          </label>}
+          {dividir ? <div className="space-y-2">
+            <select className="input" aria-label="Número de personas" value={personas} disabled={saving || Boolean(parcial?.pagos?.length)} onChange={e=>setPersonas(Number(e.target.value))}>
+              {Array.from({length:Math.max(9,personas-1)},(_,i)=><option key={i} value={i+2}>{i+2} personas</option>)}
+            </select>
+            {pagos.map((p,i)=><label key={i} className="flex items-center gap-2 text-sm">
+              <span className="shrink-0">Persona {p.persona} · {PEN(p.monto)}</span>
+              <select className="input" value={p.metodo} disabled={saving || parcial?.pagos?.some(a=>(a.idx ?? a.persona-1)===i)}
+                onChange={e=>setMedios({...medios,[i]:e.target.value})}>
+                {METODOS_PAGO.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
+              </select>
+            </label>)}
+          </div> : <div className="grid grid-cols-2 gap-2">
             {METODOS_PAGO.map((m) => {
               const Icon = ICONS[m.id]
               return (
@@ -127,7 +155,7 @@ export default function CobroModal({ mesa, onClose, onPaid }) {
                 </button>
               )
             })}
-          </div>
+          </div>}
         </div>
 
         {esConsumo ? (
@@ -201,7 +229,7 @@ export default function CobroModal({ mesa, onClose, onPaid }) {
                 </div>
               </div>
             )}
-            {metodo === 'EFECTIVO' && (
+            {!dividir && metodo === 'EFECTIVO' && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="label">Monto recibido</label>

@@ -1,6 +1,6 @@
 import { esNuevo } from '../sede.js'
-import { PAY_METHODS, PROFILES } from '../data/nuevoChimbote.js'
-import { COCINA, BARRA, pagos } from '../data/adaptarNuevo.js'
+import { PROFILES } from '../data/nuevoChimbote.js'
+import { COCINA, BARRA } from '../data/adaptarNuevo.js'
 
 /**
  * 1. ESTACIONES FÍSICAS (guardadas en localStorage del dispositivo).
@@ -177,7 +177,7 @@ const perfilesNuevo = PROFILES.map(p => {
     id: p.id, nombre: p.name, etiqueta: p.label,
     rol: admin ? (p.id === 'don_marco' ? 'GERENCIA' : 'ADMIN') : cocina ? 'COCINA' : 'MOZO_CAJA',
     permisos: admin ? perfilesCentro.cynthia.permisos : cocina ? { almacen: true } :
-      { ...perfilesCentro.mozo_p1.permisos, cobrar: true, gaveta: true },
+      { ...perfilesCentro.mozo_p1.permisos, cobrar: true, gaveta: true, historial: true, gastos: true },
   }]
 })
 export const PERFILES_OPERADOR = esNuevo ? Object.fromEntries(perfilesNuevo) : perfilesCentro
@@ -191,11 +191,12 @@ export const TICKET_SCOPE = {
   CIERRE: 'CAJA_P1',
 }
 
-export const METODOS_PAGO = esNuevo ? PAY_METHODS.map(m => ({ id: pagos[m.key], label: m.label })) : [
+export const METODOS_PAGO = [
   { id: 'EFECTIVO', label: 'Efectivo' },
-  { id: 'VISA', label: 'Visa' },
+  { id: 'VISA', label: 'Tarjeta' },
   { id: 'YAPE', label: 'Yape' },
-  { id: 'CONSUMO_PERSONAL', label: 'Consumo Personal' },
+  { id: 'PLIN', label: 'Plin' },
+  ...(!esNuevo ? [{ id: 'CONSUMO_PERSONAL', label: 'Consumo Personal' }] : []),
 ]
 
 export const CATEGORIAS_GASTO = [
