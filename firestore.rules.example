@@ -1,0 +1,68 @@
+rules_version = '2';
+// Plantilla para revisar con las reglas existentes de cada proyecto.
+// El despliegue de Vercel no modifica las reglas de Firestore.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function perfil() {
+      let registro = get(/databases/$(database)/documents/pos_operadores/$(request.auth.uid)).data;
+      return registro.activo == true ? registro.perfil : '';
+    }
+    function administra() {
+      return perfil() in ['cynthia', 'marco', 'cynthia_admin', 'don_marco'];
+    }
+    function cobra() {
+      return administra() || perfil() in ['mozo_1', 'mozo_2'];
+    }
+    function atiende() {
+      return cobra() || perfil() in ['mozo_p1', 'mozo_p2'];
+    }
+    function almacen() {
+      return administra() || perfil() == 'cocina_barra';
+    }
+
+    match /configuracion_web/hero_principal {
+      allow get: if true;
+    }
+    match /pos_operadores/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      // Solo el administrador de Firebase provisiona cuentas y perfiles.
+    }
+    match /productos/{id} {
+      allow read: if atiende() || almacen();
+      allow create: if administra();
+    }
+    match /personal/{id} {
+      allow read: if cobra();
+      allow create: if administra();
+    }
+    match /cuentas_activas/{id} {
+      allow read: if atiende();
+    }
+    match /mesas/{id} {
+      allow read, create, update: if atiende();
+    }
+    match /{zona}/{id} {
+      allow read: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
+                  && (cobra() || almacen());
+      allow create: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
+                    && administra();
+      allow update: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
+                    && (almacen() || (cobra() && request.resource.data.diff(resource.data).affectedKeys()
+                          .hasOnly(['cantidad', 'stock', 'updatedAt'])));
+    }
+    match /{coleccion}/{id} {
+      allow read: if coleccion in ['ventas', 'cajas', 'movimientos_caja', 'egresos', 'historial_ventas', 'historial_caja', 'traslados']
+                  && administra();
+      allow read: if coleccion in ['kardex_inventario', 'movimientos_inventario'] && almacen();
+      allow create: if coleccion in ['kardex_inventario', 'movimientos_inventario'] && (cobra() || almacen());
+      allow create: if coleccion == 'historial_ventas' && atiende();
+      allow create: if coleccion in ['ventas', 'historial_caja'] && cobra();
+      allow create: if coleccion in ['movimientos_caja', 'traslados'] && administra();
+      allow update: if coleccion == 'ventas' && administra()
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['sunatEstado', 'sunatModo', 'sunatEnviadoEn', 'nubefactPayload', 'nubefactRespuesta']);
+      allow create, update: if coleccion == 'cajas' && administra();
+      allow read, create, update: if coleccion == 'correlativos' && cobra();
+    }
+  }
+}

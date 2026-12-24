@@ -1,0 +1,23 @@
+{
+  "rewrites": [
+    {
+      "source": "/pos",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pos/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/pos/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ]
+}

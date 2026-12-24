@@ -1,0 +1,102 @@
+import { useEffect, useState } from 'react'
+import { BrowserRouter } from 'react-router-dom'
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth'
+import { doc, getDocFromServer } from 'firebase/firestore'
+import { auth, db } from './services/firebase'
+import { PERFILES_OPERADOR } from './services/catalogos'
+import { StationProvider } from './context/StationContext'
+import { sede } from './sede'
+import App from './App'
+
+function Acceso({ children }) {
+  return (
+    <main className="flex min-h-full items-center justify-center p-4">
+      <section className="card w-full max-w-sm space-y-5 p-6">
+        <img src="/logo-lanchita.png" alt="La Lanchita" width="68" />
+        <h1 className="text-2xl font-bold text-slate-900">{sede.nombre}</h1>
+        {children}
+        <a className="block text-sm font-semibold text-blue-800 hover:underline" href="/pos">← Cambiar de sede</a>
+      </section>
+    </main>
+  )
+}
+
+export default function Terminal() {
+  const [perfil, setPerfil] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(Boolean(auth))
+
+  useEffect(() => {
+    if (!auth) return
+    let version = 0
+    const unsubscribe = onAuthStateChanged(auth, async user => {
+      const actual = ++version
+      setPerfil(null)
+      if (!user) return setBusy(false)
+      try {
+        const snap = await getDocFromServer(doc(db, 'pos_operadores', user.uid))
+        if (actual !== version) return
+        const datos = snap.data()
+        if (!datos?.activo || !Object.hasOwn(PERFILES_OPERADOR, datos.perfil)) {
+          throw new Error('Perfil no habilitado')
+        }
+        setPerfil(datos.perfil)
+      } catch {
+        if (actual !== version) return
+        setError('No se pudo verificar el perfil de esta sede. Revisa tu acceso y conexión.')
+        await signOut(auth)
+      } finally {
+        if (actual === version) setBusy(false)
+      }
+    })
+    return () => { version++; unsubscribe() }
+  }, [])
+
+  async function entrar(event) {
+    event.preventDefault()
+    const datos = new FormData(event.currentTarget)
+    setError('')
+    setBusy(true)
+    try {
+      await signInWithEmailAndPassword(auth, datos.get('email').trim(), datos.get('password'))
+    } catch {
+      setError('No se pudo iniciar sesión. Verifica la sede y tus credenciales.')
+      setBusy(false)
+    }
+  }
+
+  if (!sede.demo && !perfil) {
+    return (
+      <Acceso>
+        {!auth ? (
+          <>
+            <p>Falta configurar la conexión de esta sede para registrar operaciones reales.</p>
+            <a className="btn-primary w-full" href={sede.base + '/demo'}>Probar en modo local</a>
+          </>
+        ) : (
+          <form className="space-y-4" onSubmit={entrar}>
+            <label className="block text-sm">Correo del operador
+              <input className="input mt-1" required name="email" type="email" autoComplete="username" />
+            </label>
+            <label className="block text-sm">Contraseña
+              <input className="input mt-1" required name="password" type="password" autoComplete="current-password" />
+            </label>
+            {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+            <button disabled={busy} className="btn-primary w-full">{busy ? 'Verificando…' : 'Entrar al POS'}</button>
+          </form>
+        )}
+      </Acceso>
+    )
+  }
+
+  return (
+    <BrowserRouter basename={sede.base}>
+      <StationProvider perfil={perfil} salir={async () => {
+        if (auth) await signOut(auth)
+        window.location.assign('/pos')
+      }}>
+        <App />
+      </StationProvider>
+    </BrowserRouter>
+  )
+}

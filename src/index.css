@@ -1,13 +1,17 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source(none);
+@source "./LaLanchita.jsx";
+
+@theme {
+  --color-night: #0B192C;
+  --color-ivory: #FDFBF7;
+  --color-wood-dark: #8B4513;
+  --color-wood: #B45309;
+  --color-wood-light: #D97706;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: Inter, system-ui, sans-serif;
+}
 
 @layer base {
-  /*
-   * Solo utilidades nativas de Tailwind en @apply.
-   * El color de marca (ivory #FDFBF7) se aplica con CSS plano para no
-   * depender de que tailwind.config.js se haya recargado en el dev server.
-   */
   body {
     background-color: #fdfbf7;
     @apply font-sans text-slate-800 antialiased selection:bg-orange-500 selection:text-white;

@@ -1,0 +1,108 @@
+@import "tailwindcss" source(".");
+
+@theme {
+  --color-brand-50: #ecfeff;
+  --color-brand-100: #cffafe;
+  --color-brand-500: #06b6d4;
+  --color-brand-600: #0891b2;
+  --color-brand-700: #0e7490;
+  --color-brand-900: #164e63;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-100 text-slate-800 antialiased;
+}
+
+@utility input {
+  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+}
+@utility btn-secondary {
+  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50;
+}
+@utility btn-danger {
+  @apply btn bg-rose-600 text-white hover:bg-rose-700;
+}
+@utility card {
+  @apply rounded-xl border border-slate-200 bg-white p-4 shadow-sm;
+}
+@utility label {
+  @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500;
+}
+
+/* =====================================================================
+   IMPRESIÓN TÉRMICA (80mm) — controlada por estación
+   - Solo se imprime el contenedor .ticket-print-area (nunca la UI completa).
+   - Guardas por estación: body[data-station] lo fija StationContext.
+   ===================================================================== */
+.ticket-print-area {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    height: auto !important;
+  }
+
+  /* Ocultar toda la aplicación: Ctrl+P accidental imprime una hoja vacía */
+  body * {
+    visibility: hidden !important;
+  }
+
+  .ticket-print-area {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 72mm;
+    padding: 2mm 4mm;
+    font-family: 'Courier New', ui-monospace, monospace;
+    font-size: 11px;
+    line-height: 1.3;
+    color: #000;
+  }
+  .ticket-print-area,
+  .ticket-print-area * {
+    visibility: visible !important;
+  }
+
+  /* Guarda 1: tickets marcados como no permitidos nunca salen a papel */
+  .ticket-print-area[data-allowed='false'] {
+    display: none !important;
+  }
+
+  /* Guarda 2: documentos de caja (comprobantes, egresos, cierres) solo
+     pueden imprimirse en la Caja Principal - Piso 1 (impresora USB local).
+     Evita que el Piso 2 (impresora de red) dispare impresiones de caja. */
+  body:not([data-station='CAJA_P1']) .ticket-print-area[data-scope='CAJA_P1'] {
+    display: none !important;
+  }
+
+  /* Guarda 3: un ticket dirigido a otra impresora no se imprime aquí */
+  body[data-station='CAJA_P1'] .ticket-print-area[data-printer='RED_ROUTER'],
+  body[data-station='PEDIDOS_P2'] .ticket-print-area[data-printer='USB_LOCAL'] {
+    display: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

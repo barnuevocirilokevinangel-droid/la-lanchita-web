@@ -1,10 +1,15 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import LaLanchita from './LaLanchita.jsx';
-import './index.css';
+import { lazy, StrictMode, Suspense } from 'react'
+import { createRoot } from 'react-dom/client'
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <LaLanchita />
-  </React.StrictMode>
-);
+const esPOS = /^\/pos(?:\/|$)/.test(location.pathname)
+const App = esPOS
+  ? lazy(() => import('./pos/Entrada.jsx'))
+  : lazy(() => import('./LaLanchita.jsx'))
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <Suspense fallback={<p role="status">Cargando La Lanchita…</p>}>
+      <App />
+    </Suspense>
+  </StrictMode>,
+)

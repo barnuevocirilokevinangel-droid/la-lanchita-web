@@ -1,3 +1,4 @@
+import './index.css';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   Fish,
@@ -9,18 +10,15 @@ import {
   Clock,
   Award,
   Flame,
-  Ship,
   Menu,
   X,
   MessageCircle,
   ChevronRight,
-  Users,
   Music,
   ShieldCheck,
   Navigation,
   Sun,
   Moon,
-  Star,
   Mail,
   ChefHat,
   Lightbulb,
@@ -31,7 +29,6 @@ import {
   Minus,
   ShoppingBag,
   Trash2,
-  Check,
 } from 'lucide-react';
 import logoImg from './assets/logo-lanchita.png';
 import { subscribeHeroPrincipal } from './firebase.js';
@@ -449,7 +446,6 @@ function Header({ cartCount, onOpenCart }) {
 function Hero({ onAddToCart }) {
   const [heroData, setHeroData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeDishId, setActiveDishId] = useState(null);
 
   // Suscripción en tiempo real a Firebase Firestore + 500ms suave para evitar parpadeo
   useEffect(() => {
@@ -636,13 +632,10 @@ function Hero({ onAddToCart }) {
             {/* Contenedor de los 3 platos estrella en cascada/fila */}
             <div className="flex flex-row items-center justify-center gap-4 sm:gap-6 lg:gap-5 overflow-x-auto pb-4 pt-2 lg:overflow-visible no-scrollbar">
               {HERO_STAR_DISHES.map((dish) => {
-                const isHovered = activeDishId === dish.id;
 
                 return (
                   <div
                     key={dish.id}
-                    onMouseEnter={() => setActiveDishId(dish.id)}
-                    onMouseLeave={() => setActiveDishId(null)}
                     className={`group relative flex flex-col items-center shrink-0 cursor-pointer transition-all duration-500 ${dish.floatAnimation} ${dish.offsetY}`}
                     style={{ width: 'clamp(140px, 28vw, 190px)' }}
                   >
@@ -1145,7 +1138,7 @@ function Location() {
    7. FOOTER
    ========================================================================= */
 function Footer() {
-  const year = new Date().getFullYear();
+  const [year] = useState(() => new Date().getFullYear());
   const socials = [
     { label: 'Facebook', href: CONFIG.facebook, Icon: FacebookIcon },
     { label: 'Instagram', href: CONFIG.instagram, Icon: InstagramIcon },
