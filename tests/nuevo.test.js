@@ -56,7 +56,7 @@ test('Cobro de cocina y barra con descuento único y liberación de la mesa', as
   const ticket = buildComprobante(venta)
   assert.ok(ticket.meta.some(([, valor]) => valor === 'Barra 01 · Piso 3'))
   assert.ok(ticket.meta.some(([campo, valor]) => campo === 'Método' && valor === 'Yape'))
-  assert.equal(ticket.ruc, '20608945123')
+  assert.equal(ticket.ruc, resolverRuta('/pos/nuevo-chimbote').ruc)
   const plin = buildComprobante({ ...venta, metodoPago: 'PLIN' })
   assert.ok(plin.meta.some(([campo, valor]) => campo === 'Método' && valor === 'Plin'))
   let kardex
@@ -100,7 +100,18 @@ test('Compatibilidad con fechas de Lima, pagos divididos y anulaciones del esque
 test('Una cuenta antigua abierta impide el cierre y conserva sus pagos', async () => {
   const cuenta = { nombre: 'Mesa 01', itemsCount: 1, total: 35, split: { pagos: [{ monto: 10 }] } }
   await store.set('cuentas_activas', 'mesa_01', cuenta)
+  const antes = await store.get('cajas', '2026-12-25')
   await assert.rejects(caja.cerrarCaja('2026-12-25', {}, 0, 'Prueba'), /POS anterior/)
-  assert.deepEqual(await store.get('cuentas_activas', 'mesa_01'), { id: 'mesa_01', ...cuenta })
-  assert.equal(await store.get('cajas', '2026-12-25'), null)
+  assert.deepEqual(await store.get('cuentas_activas', 'mesa_01'), { id: 'mesa_01', sede:'nuevo-chimbote', ...cuenta })
+  assert.deepEqual(await store.get('cajas', '2026-12-25'), antes)
+})
+
+test('Solo Don Marco puede cambiar de sede y el adaptador rechaza escrituras cruzadas', async () => {
+  const { puedeCambiarSede, sede } = await import('../src/pos/sede.js')
+  const { PERFILES_OPERADOR } = await import('../src/pos/services/catalogos.js')
+  assert.deepEqual(Object.values(PERFILES_OPERADOR).filter(puedeCambiarSede).map(p=>p.id), ['don_marco'])
+  for (const col of ['mesas','ventas','movimientos_caja','cierres_caja','insumos','kardex_inventario']) {
+    await assert.rejects(store.set(col,'prueba',{sede:sede.id==='centro'?'nuevo-chimbote':'centro'}),/otra sede/)
+    assert.equal(await store.get(col,'prueba'),null)
+  }
 })

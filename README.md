@@ -39,6 +39,12 @@ La ruta operativa requiere sesión y perfil activo. El campo opcional `pinTurno`
 
 ## Carta y tickets
 
-La web usa los mismos productos y variantes que el POS. En Productos y recetas de Nuevo Chimbote se puede publicar una copia de la carta con identificador, nombre, categoría y precio. La web lee configuracion_web/carta_publica del proyecto de la sede seleccionada y, si falta, conserva la carta incluida en el despliegue. La edición de platos por un administrador de Nuevo Chimbote también publica los cambios. Los cambios de demo quedan en el navegador.
+En [src/config/sedes.ts](src/config/sedes.ts) se sustituyen las etiquetas `[PENDIENTE_…]` por los datos de cada sede. Volver a desplegar tras editar. El teléfono acepta nueve dígitos peruanos o el prefijo +51. Los enlaces de WhatsApp permanecen inactivos hasta tener un número válido. La venta conserva los datos del emisor para la reimpresión.
 
-Los tickets muestran el RUC por sede. Centro admite VITE_CENTRO_RUC y Nuevo Chimbote admite VITE_NUEVO_RUC. Configuración permite personalizarlo en el dispositivo actual. Las rutas de demostración usan otro almacenamiento, separado también por sede. El menú lateral original de Centro da acceso a la consola de caja, los pedidos de mozo, el almacén y la auditoría en las dos sedes.
+En **Maestros → Productos / Carta**, el administrador puede pulsar una variante para cambiar precio o disponibilidad. El producto y la carta pública de la misma sede se escriben en una transacción. La web observa `configuracion_web/carta_publica` y actualiza el carrito. Hasta la primera publicación usa los platos del repositorio. En demo, **Ver carta de prueba** abre una vista del mismo navegador con `?demo=1`, aislada de los pedidos públicos. Solo Don Marco puede cambiar de sede desde el encabezado. Cada proyecto comprueba su propia sesión.
+
+## Prueba de reglas y paso a producción
+
+Con Java 21 y el emulador de Firestore de Firebase CLI instalado, ejecutar `npm run test:firestore`. La prueba usa proyectos locales temporales, operadores ficticios y las transacciones del POS. Ejecutar también `npm run typecheck` para la configuración TypeScript.
+
+La plantilla no está desplegada. Antes del corte, preparar los operadores, confirmar el inventario inicial y probar accesos. Reemplazar `__SEDE__` en una copia de la plantilla por `centro` para la-lanchita-centro y por `nuevo-chimbote` para lanchita-gestion. Revisar los permisos con el responsable y coordinar el corte de los clientes anteriores. No usar las bases para nuevas operaciones reales mientras sigan abiertas. Al habilitar el POS, comprobar el catálogo de cada base y efectuar la primera publicación desde Maestros.

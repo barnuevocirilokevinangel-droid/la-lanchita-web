@@ -1,4 +1,5 @@
-import { cartaBase, tituloCategoria } from './carta.js'
+import { telefono, enlaceWhatsApp, mostrarDato } from './config/sedes.ts'
+import { actualizarCarrito, cartaBase, tituloCategoria } from './carta.js'
 import { SEDES } from './pos/sede.js'
 import { observarCarta } from './firebase.js'
 import './index.css';
@@ -43,12 +44,7 @@ const CONFIG = {
   name: 'La Lanchita',
   fullName: 'Restaurant Cevichería La Lanchita',
   founder: 'Marco Antonio Pucutay Bermúdez',
-  whatsapp: '51943000000',
-  phoneDisplay: '+51 943 000 000',
   email: 'reservas@lalanchita.pe',
-  address: 'Av. Pacífico s/n, Urb. Buenos Aires',
-  city: 'Nuevo Chimbote, Áncash – Perú',
-  mapsQuery: 'Cevicheria La Lanchita Nuevo Chimbote',
   facebook: 'https://facebook.com/',
   instagram: 'https://instagram.com/',
   tiktok: 'https://tiktok.com/',
@@ -64,15 +60,8 @@ const IMAGES = {
 
 const DEFAULT_MESSAGE = 'Hola La Lanchita, quiero hacer una reserva';
 
-const waLink = (message = DEFAULT_MESSAGE) =>
-  `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(message)}`;
-
-const mapsDirections = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-  CONFIG.mapsQuery
-)}`;
-const mapsEmbed = `https://www.google.com/maps?q=${encodeURIComponent(
-  CONFIG.mapsQuery
-)}&output=embed`;
+const SedeWeb = React.createContext(null)
+const waLink = (local, message = DEFAULT_MESSAGE) => enlaceWhatsApp(local, message + ' · ' + local.nombre)
 
 const NAV_LINKS = [
   { label: 'Inicio', href: '#inicio' },
@@ -180,6 +169,7 @@ function SectionTitle({ eyebrow, title, subtitle, dark = false, center = true })
 }
 
 function WhatsAppButton({ message, children, className = '', variant = 'primary' }) {
+  const local = React.useContext(SedeWeb)
   const variants = {
     primary:
       'bg-wood text-white shadow-lg shadow-wood-dark/25 hover:bg-wood-dark hover:shadow-xl hover:shadow-wood-dark/35',
@@ -188,7 +178,8 @@ function WhatsAppButton({ message, children, className = '', variant = 'primary'
   };
   return (
     <a
-      href={waLink(message)}
+      aria-disabled={!telefono(local.whatsapp)} title={telefono(local.whatsapp) ? undefined : 'WhatsApp pendiente de confirmación'}
+      href={waLink(local, message)}
       target="_blank"
       rel="noopener noreferrer"
       className={`group inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0 ${variants[variant]} ${className}`}
@@ -203,6 +194,7 @@ function WhatsAppButton({ message, children, className = '', variant = 'primary'
    1. TOP BAR & NAVBAR
    ========================================================================= */
 function Header({ cartCount, onOpenCart }) {
+  const local = React.useContext(SedeWeb)
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -219,7 +211,7 @@ function Header({ cartCount, onOpenCart }) {
       <div className="bg-night px-4 py-2 text-center text-[11px] font-medium tracking-wide text-amber-200/90 sm:text-xs">
         <span className="inline-flex items-center gap-2">
           <Anchor className="h-3.5 w-3.5 shrink-0" />
-          30 Años de Tradición Pesquera en Nuevo Chimbote
+          30 Años de Tradición Pesquera en {local.nombre}
           <span className="hidden sm:inline">|</span>
           <span className="hidden sm:inline">Desde 1995</span>
         </span>
@@ -246,7 +238,7 @@ function Header({ cartCount, onOpenCart }) {
           </a>
 
           <ul className="hidden items-center gap-8 lg:flex">
-            {NAV_LINKS.map((l) => (
+            {NAV_LINKS.filter(link => local.horarioKaraoke || link.href !== '#terraza').map((l) => (
               <li key={l.href}>
                 <a
                   href={l.href}
@@ -310,7 +302,7 @@ function Header({ cartCount, onOpenCart }) {
           }`}
         >
           <ul className="space-y-1 px-4 py-4">
-            {NAV_LINKS.map((l) => (
+            {NAV_LINKS.filter(link => local.horarioKaraoke || link.href !== '#terraza').map((l) => (
               <li key={l.href}>
                 <a
                   href={l.href}
@@ -338,7 +330,8 @@ function Header({ cartCount, onOpenCart }) {
 function Hero({ onAddToCart, platos, local }) {
   const ids = local.id === 'centro' ? ['ceviche_pescado','chicharron_mixto','arroz_mariscos'] : ['cev-1','chi-2','cal-1']
   const destacados = ids.flatMap((id,i) => {
-    const p = platos.find(p => p.id.split('__')[0] === id)
+    const opciones = platos.filter(p => p.id.split('__')[0] === id)
+    const p = opciones.find(p => p.disponible) || opciones[0]
     return p ? [{...HERO_STAR_DISHES[i],...p,priceDisplay:'S/ '+p.price.toFixed(2)}] : []
   })
   const [heroData, setHeroData] = useState(null);
@@ -351,9 +344,7 @@ function Hero({ onAddToCart, platos, local }) {
     }, 500);
 
     const unsub = subscribeHeroPrincipal((data) => {
-      if (data) {
-        setHeroData(data);
-      }
+      setHeroData(data)
     });
 
     return () => {
@@ -422,19 +413,19 @@ function Hero({ onAddToCart, platos, local }) {
 
       {/* Contenedor Principal */}
       <div className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-8">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-8">
           
           {/* ========================================================
               COLUMNA IZQUIERDA: TEXTO, CTA Y BADGES
              ======================================================== */}
-          <div className="lg:col-span-6 xl:col-span-6 z-10 text-center lg:text-left">
+          <div className="min-w-0 lg:col-span-6 xl:col-span-6 z-10 text-center lg:text-left">
             {/* Tag superior en vivo */}
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-orange-400 backdrop-blur-md mb-6">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-orange-500" />
               </span>
-              <span>30 Años de Tradición · Nuevo Chimbote</span>
+              <span>30 Años de Tradición · {local.nombre}</span>
             </div>
 
             {/* Título gigante con gran peso visual */}
@@ -468,7 +459,8 @@ function Hero({ onAddToCart, platos, local }) {
               </a>
 
               <a
-                href={waLink('Hola La Lanchita, quiero hacer una consulta o pedido')}
+                aria-disabled={!telefono(local.whatsapp)} title={telefono(local.whatsapp) ? undefined : 'WhatsApp pendiente de confirmación'}
+                href={waLink(local, 'Hola La Lanchita, quiero hacer una consulta o pedido')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 px-6 py-4 text-sm font-semibold text-slate-200 backdrop-blur-md transition-all duration-300 hover:border-orange-500/50 hover:bg-white/10 hover:text-white"
@@ -515,7 +507,7 @@ function Hero({ onAddToCart, platos, local }) {
           {/* ========================================================
               COLUMNA DERECHA: FILA DE PLATOS INTERACTIVOS (3D & GLOW)
              ======================================================== */}
-          <div className="lg:col-span-6 xl:col-span-6 relative mt-6 lg:mt-0">
+          <div className="min-w-0 lg:col-span-6 xl:col-span-6 relative mt-6 lg:mt-0">
             {/* Halo ambiental centrado en la fila de platos */}
             <div className="absolute inset-0 -z-10 rounded-full bg-gradient-to-r from-orange-500/10 via-amber-500/15 to-orange-600/10 blur-3xl pointer-events-none" />
 
@@ -527,7 +519,7 @@ function Hero({ onAddToCart, platos, local }) {
             </div>
 
             {/* Contenedor de los 3 platos estrella en cascada/fila */}
-            <div className="flex flex-row items-center justify-center gap-4 sm:gap-6 lg:gap-5 overflow-x-auto pb-4 pt-2 lg:overflow-visible no-scrollbar">
+            <div className="flex flex-row items-center justify-start sm:justify-center gap-4 sm:gap-6 lg:gap-5 overflow-x-auto pb-4 pt-2 lg:overflow-visible no-scrollbar">
               {destacados.map((dish) => {
 
                 return (
@@ -584,6 +576,7 @@ function Hero({ onAddToCart, platos, local }) {
 
                         <button
                           type="button"
+                          disabled={!dish.disponible}
                           onClick={(e) => {
                             e.stopPropagation();
                             onAddToCart({
@@ -596,7 +589,7 @@ function Hero({ onAddToCart, platos, local }) {
                           title={`Agregar ${dish.name} al pedido`}
                         >
                           <Plus className="h-3 w-3" />
-                          <span>Pedir</span>
+                          <span>{dish.disponible ? 'Pedir' : 'Agotado'}</span>
                         </button>
                       </div>
                     </div>
@@ -640,12 +633,12 @@ function History() {
   ];
 
   return (
-    <section id="tradicion" className="scroll-mt-28 bg-ivory py-20 sm:py-28">
+    <section id="tradicion" className="overflow-x-clip scroll-mt-28 bg-ivory py-20 sm:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-center gap-14 lg:grid-cols-2 lg:gap-20">
           {/* Marco rústico con la reseña real */}
           <figure className="group relative mx-auto w-full max-w-md">
-            <div className="absolute -inset-3 rotate-[-2deg] rounded-2xl bg-gradient-to-br from-wood-light via-wood to-wood-dark opacity-90 shadow-xl transition-transform duration-500 group-hover:rotate-0" />
+            <div className="absolute -inset-1 sm:-inset-3 rotate-[-2deg] rounded-2xl bg-gradient-to-br from-wood-light via-wood to-wood-dark opacity-90 shadow-xl transition-transform duration-500 group-hover:rotate-0" />
             <div className="relative rounded-xl bg-gradient-to-br from-wood to-wood-dark p-2.5 shadow-2xl shadow-wood-dark/30">
               <div className="overflow-hidden rounded-lg border-2 border-amber-200/40 bg-ivory">
                 <img
@@ -657,7 +650,7 @@ function History() {
               </div>
             </div>
             {/* Sello 1995 */}
-            <div className="absolute -bottom-6 -right-4 flex h-24 w-24 flex-col items-center justify-center rounded-full border-4 border-ivory bg-night text-center shadow-xl sm:-right-6 sm:h-28 sm:w-28">
+            <div className="absolute -bottom-6 -right-2 flex h-24 w-24 flex-col items-center justify-center rounded-full border-4 border-ivory bg-night text-center shadow-xl sm:-right-4 sm:h-28 sm:w-28">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-amber-300">Desde</span>
               <span className="font-display text-2xl font-bold text-ivory sm:text-3xl">1995</span>
             </div>
@@ -721,7 +714,7 @@ function History() {
 /* =========================================================================
    4. CARTA MARINA CON AGREGADO DIRECTO AL CARRITO
    ========================================================================= */
-function DishCard({ local, dish, onAddToCart, inCartCount }) {
+function DishCard({ dish, onAddToCart, inCartCount }) {
   return (
     <article className="group relative flex flex-col rounded-2xl border border-wood/15 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-wood/40 hover:shadow-2xl hover:shadow-wood-dark/10">
       <div className="flex items-start justify-between gap-4">
@@ -740,12 +733,13 @@ function DishCard({ local, dish, onAddToCart, inCartCount }) {
         </span>
       )}
 
-      <p className="mt-4 flex-1 text-sm leading-relaxed text-slate-600">{dish.desc}</p>
+      <p className="mt-4 flex-1 text-sm leading-relaxed text-slate-600">{dish.desc} · {dish.disponible ? 'Disponible' : 'Agotado'}</p>
 
       {/* Acciones de Pedido */}
       <div className="mt-6 border-t border-dashed border-wood/20 pt-4 space-y-2">
         <button
           type="button"
+          disabled={!dish.disponible}
           onClick={() => onAddToCart(dish)}
           className={`w-full inline-flex items-center justify-center gap-2 rounded-full py-2.5 px-4 text-xs font-bold transition-all duration-300 ${
             inCartCount > 0
@@ -754,23 +748,23 @@ function DishCard({ local, dish, onAddToCart, inCartCount }) {
           }`}
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>{inCartCount > 0 ? `En Pedido (${inCartCount}) · Agregar otro` : 'Agregar al Pedido'}</span>
+          <span>{!dish.disponible ? 'Agotado' : inCartCount > 0 ? `En Pedido (${inCartCount}) · Agregar otro` : 'Agregar al Pedido'}</span>
         </button>
 
-        <WhatsAppButton
+        {dish.disponible && <WhatsAppButton
           variant="outline"
           className="w-full text-xs py-2"
-          message={`Hola La Lanchita ${local.nombre}, quiero pedir: ${dish.name} (S/. ${dish.price})`}
+          message={`Hola La Lanchita, quiero pedir: ${dish.name} (S/. ${dish.price})`}
         >
           Pedir por WhatsApp directo
-        </WhatsAppButton>
+        </WhatsAppButton>}
       </div>
     </article>
   );
 }
 
 function MenuSection({ onAddToCart, cart, platos, local, cambiar }) {
-  const MENU = {}
+  const MENU = Object.create(null)
   for (const p of platos) {
     const label = tituloCategoria(p.category)
     MENU[p.category] ||= {label,icon:/bebida|tragos|bar/i.test(label) ? Wine : /caliente|fondo|chicharr/i.test(label) ? Flame : Fish,items:[]}
@@ -825,8 +819,9 @@ function MenuSection({ onAddToCart, cart, platos, local, cambiar }) {
         </div>
 
         <div key={active} role="tabpanel" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {!platos.length && <p role="status">La carta de {local.nombre} no está disponible en este momento.</p>}
           {current.items.map((dish) => (
-            <DishCard local={local}
+            <DishCard
               key={dish.id || dish.name}
               dish={dish}
               onAddToCart={onAddToCart}
@@ -847,6 +842,7 @@ function MenuSection({ onAddToCart, cart, platos, local, cambiar }) {
    5. TERRAZA & KARAOKE – 3ER PISO
    ========================================================================= */
 function Terrace() {
+  const local = React.useContext(SedeWeb)
   const features = [
     { icon: Wine, title: 'Coctelería de autor', desc: 'Pisco sour, chilcanos y cócteles de la casa preparados al momento en nuestra barra.' },
     { icon: Anchor, title: 'Barra de madera rústica', desc: 'El corazón del 3er piso: madera cálida, banquetas altas y el mejor ambiente para brindar.' },
@@ -885,7 +881,7 @@ function Terrace() {
           </p>
         </div>
 
-        <div className="grid items-center gap-12 lg:grid-cols-5">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-5">
           <div className="group relative lg:col-span-3">
             <div className="absolute -inset-1 rounded-[1.75rem] bg-gradient-to-br from-amber-400/60 via-wood-light/40 to-transparent opacity-70 blur-lg transition-opacity duration-500 group-hover:opacity-100" />
             <div className="relative overflow-hidden rounded-3xl ring-1 ring-amber-400/30">
@@ -902,7 +898,7 @@ function Terrace() {
                 </span>
                 <div>
                   <p className="font-display text-lg font-bold text-ivory">Barra · Lounge · Karaoke</p>
-                  <p className="text-sm text-slate-300">Jueves a sábado desde las 7:00 p.m.</p>
+                  <p className="text-sm text-slate-300">{mostrarDato(local.horarioKaraoke, 'Horario por confirmar')}</p>
                 </div>
               </div>
             </div>
@@ -931,7 +927,8 @@ function Terrace() {
             </div>
 
             <a
-              href={waLink('Hola La Lanchita, quiero reservar la Terraza Karaoke (3er piso) para un evento / cumpleaños')}
+              aria-disabled={!telefono(local.whatsapp)} title={telefono(local.whatsapp) ? undefined : 'WhatsApp pendiente de confirmación'}
+        href={waLink(local, 'Hola La Lanchita, quiero reservar la Terraza Karaoke (3er piso) para un evento / cumpleaños')}
               target="_blank"
               rel="noopener noreferrer"
               className="group mt-8 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-wood-light via-wood to-wood-dark px-8 py-4 text-sm font-bold text-white shadow-[0_0_40px_-5px_rgba(217,119,6,0.7)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_60px_-5px_rgba(245,158,11,0.9)]"
@@ -951,10 +948,14 @@ function Terrace() {
    6. UBICACIÓN & CONTACTO
    ========================================================================= */
 function Location() {
+  const local = React.useContext(SedeWeb)
+  const destino = encodeURIComponent(local.direccion.startsWith('[PENDIENTE') ? 'Cevichería La Lanchita ' + local.nombre : local.direccion + ', Perú')
+  const mapsDirections = 'https://www.google.com/maps/dir/?api=1&destination=' + destino
+  const mapsEmbed = 'https://www.google.com/maps?q=' + destino + '&output=embed'
   const schedules = [
-    { icon: Sun, title: 'Almuerzos Marinos', days: 'Lunes a Domingo', hours: '11:00 a.m. – 5:00 p.m.' },
-    { icon: Moon, title: 'Noches de Terraza Karaoke', days: 'Jueves a Sábado', hours: '7:00 p.m. – 2:00 a.m.' },
-  ];
+    { icon: Sun, title: 'Almuerzos Marinos', hours: local.horario },
+    ...(local.horarioKaraoke ? [{ icon: Moon, title: 'Noches de Terraza Karaoke', hours: local.horarioKaraoke }] : []),
+  ]
 
   const cardCls =
     'rounded-2xl border border-wood/15 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg';
@@ -965,11 +966,11 @@ function Location() {
         <SectionTitle
           eyebrow="Visítanos"
           title="Ubicación & Contacto"
-          subtitle="Te esperamos en Nuevo Chimbote con la mesa servida y el mar en cada plato."
+          subtitle={'Te esperamos en ' + local.nombre + ' con la mesa servida y el mar en cada plato.'}
         />
 
-        <div className="grid gap-8 lg:grid-cols-5">
-          <div className="space-y-5 lg:col-span-2">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+          <div className="min-w-0 space-y-5 lg:col-span-2">
             <div className={cardCls}>
               <div className="flex items-start gap-4">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-wood">
@@ -977,13 +978,13 @@ function Location() {
                 </span>
                 <div>
                   <h3 className="font-semibold text-slate-900">Dirección</h3>
-                  <p className="mt-1 text-slate-600">{CONFIG.address}</p>
-                  <p className="text-slate-600">{CONFIG.city}</p>
+                  <p className="mt-1 text-slate-600">{mostrarDato(local.direccion, 'Dirección por confirmar')}</p>
+                  <p className="text-slate-600">{local.ciudad}</p>
                 </div>
               </div>
             </div>
 
-            {schedules.map(({ icon: Icon, title, days, hours }) => (
+            {schedules.map(({ icon: Icon, title, hours }) => (
               <div key={title} className={cardCls}>
                 <div className="flex items-start gap-4">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-night text-amber-400">
@@ -992,9 +993,9 @@ function Location() {
                   <div>
                     <h3 className="font-semibold text-slate-900">{title}</h3>
                     <p className="mt-1 flex items-center gap-2 text-slate-600">
-                      <Clock className="h-4 w-4 text-wood" /> {days}
+                      <Clock className="h-4 w-4 shrink-0 text-wood" /> <span className="min-w-0 wrap-anywhere">{mostrarDato(hours)}</span>
                     </p>
-                    <p className="font-display text-lg font-bold text-slate-900">{hours}</p>
+
                   </div>
                 </div>
               </div>
@@ -1007,8 +1008,8 @@ function Location() {
                 </span>
                 <div>
                   <h3 className="font-semibold text-slate-900">Reservas</h3>
-                  <a href={`tel:+${CONFIG.whatsapp}`} className="mt-1 block text-slate-600 hover:text-wood">
-                    {CONFIG.phoneDisplay}
+                  <a href={telefono(local.whatsapp) ? 'tel:+' + telefono(local.whatsapp) : undefined} className="mt-1 block text-slate-600 hover:text-wood">
+                    {telefono(local.whatsapp) ? local.whatsapp : 'WhatsApp por confirmar'}
                   </a>
                 </div>
               </div>
@@ -1030,7 +1031,7 @@ function Location() {
 
           <div className="relative min-h-[360px] overflow-hidden rounded-3xl border-4 border-white shadow-lg ring-1 ring-wood/20 lg:col-span-3">
             <iframe
-              title="Mapa de La Lanchita en Nuevo Chimbote"
+              title={'Mapa de La Lanchita en ' + local.nombre}
               src={mapsEmbed}
               className="absolute inset-0 h-full w-full grayscale-[30%] transition duration-500 hover:grayscale-0"
               loading="lazy"
@@ -1048,6 +1049,7 @@ function Location() {
    7. FOOTER
    ========================================================================= */
 function Footer() {
+  const local = React.useContext(SedeWeb)
   const [year] = useState(() => new Date().getFullYear());
   const socials = [
     { label: 'Facebook', href: CONFIG.facebook, Icon: FacebookIcon },
@@ -1093,7 +1095,7 @@ function Footer() {
           <div>
             <h4 className="font-display text-lg font-semibold text-white">Navegación</h4>
             <ul className="mt-4 space-y-2 text-sm">
-              {NAV_LINKS.map((l) => (
+              {NAV_LINKS.filter(link => local.horarioKaraoke || link.href !== '#terraza').map((l) => (
                 <li key={l.href}>
                   <a href={l.href} className="transition-colors hover:text-amber-400">
                     {l.label}
@@ -1109,13 +1111,13 @@ function Footer() {
               <li className="flex items-start gap-3">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                 <span>
-                  {CONFIG.address}, {CONFIG.city}
+                  {mostrarDato(local.direccion, 'Dirección por confirmar')}, {local.ciudad}
                 </span>
               </li>
               <li className="flex items-center gap-3">
                 <Phone className="h-4 w-4 shrink-0 text-amber-400" />
-                <a href={`tel:+${CONFIG.whatsapp}`} className="hover:text-amber-400">
-                  {CONFIG.phoneDisplay}
+                <a href={telefono(local.whatsapp) ? 'tel:+' + telefono(local.whatsapp) : undefined} className="hover:text-amber-400">
+                  {telefono(local.whatsapp) ? local.whatsapp : 'WhatsApp por confirmar'}
                 </a>
               </li>
               <li className="flex items-center gap-3">
@@ -1126,7 +1128,7 @@ function Footer() {
               </li>
               <li className="flex items-center gap-3">
                 <Clock className="h-4 w-4 shrink-0 text-amber-400" />
-                <span>Lun – Dom · 11:00 a.m.</span>
+                <span>{mostrarDato(local.horario, 'Horario por confirmar')}</span>
               </li>
             </ul>
           </div>
@@ -1170,7 +1172,8 @@ function CartDrawer({ local, isOpen, onClose, cart, onUpdateQuantity, onRemoveIt
     text += `🛵 *Tipo:* Delivery / Recojo en Local\n`;
     text += `¡Muchas gracias!`;
 
-    const url = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(text)}`;
+    const url = enlaceWhatsApp(local, text)
+    if (!url) return
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -1282,11 +1285,12 @@ function CartDrawer({ local, isOpen, onClose, cart, onUpdateQuantity, onRemoveIt
               </div>
 
               <button
+                disabled={!telefono(local.whatsapp)}
                 onClick={handleCheckoutWhatsApp}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#25D366] to-emerald-600 px-6 py-3.5 text-sm font-extrabold text-white shadow-[0_0_25px_rgba(37,211,102,0.4)] transition-all hover:scale-102 hover:shadow-[0_0_35px_rgba(37,211,102,0.6)] active:scale-98"
               >
                 <MessageCircle className="h-5 w-5 fill-white text-emerald-800" />
-                <span>Confirmar Pedido por WhatsApp</span>
+                <span>{telefono(local.whatsapp) ? 'Confirmar Pedido por WhatsApp' : 'WhatsApp por confirmar · ' + local.nombre}</span>
               </button>
 
               <button
@@ -1307,6 +1311,7 @@ function CartDrawer({ local, isOpen, onClose, cart, onUpdateQuantity, onRemoveIt
    WIDGET FLOTANTE INFERIOR DERECHO ('TU PEDIDO' S/ 0.00 Y WHATSAPP)
    ========================================================================= */
 function FloatingOrderWidget({ cart, onOpenCart }) {
+  const local = React.useContext(SedeWeb)
   const items = Object.values(cart);
   const totalCount = items.reduce((acc, curr) => acc + curr.count, 0);
   const totalPrice = items.reduce((acc, curr) => acc + curr.item.price * curr.count, 0);
@@ -1342,7 +1347,8 @@ function FloatingOrderWidget({ cart, onOpenCart }) {
 
       {/* Botón flotante clásico de WhatsApp para reservas */}
       <a
-        href={waLink(DEFAULT_MESSAGE)}
+        aria-disabled={!telefono(local.whatsapp)} title={telefono(local.whatsapp) ? undefined : 'WhatsApp pendiente de confirmación'}
+        href={waLink(local, DEFAULT_MESSAGE)}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Reservar por WhatsApp"
@@ -1364,21 +1370,40 @@ function FloatingOrderWidget({ cart, onOpenCart }) {
    PÁGINA PRINCIPAL
    ========================================================================= */
 export default function LaLanchita() {
-  const [local,cambiar] = useState(() => SEDES.find(s => s.id === new URLSearchParams(window.location.search).get('sede')) || SEDES[1])
+  const [local,setLocal] = useState(() => SEDES.find(s => s.id === new URLSearchParams(window.location.search).get('sede')) || SEDES[1])
+  const cambiar = siguiente => {
+    if (local.id === siguiente.id) return
+    const url = new URL(window.location.href)
+    url.searchParams.set('sede', siguiente.id)
+    url.hash = 'carta'
+    window.history.replaceState(null, '', url)
+    setLocal(siguiente)
+  }
   return <WebSede key={local.id} local={local} cambiar={cambiar} />
 }
 
 function WebSede({local, cambiar}) {
   const [platos,setPlatos] = useState(() => cartaBase(local.id))
-  useEffect(() => observarCarta(local,setPlatos),[local])
   useEffect(() => {
+    document.title = CONFIG.fullName + ' | ' + local.nombre
     if (window.location.hash === '#carta') document.getElementById('carta')?.scrollIntoView()
   },[local])
   const [cart, setCart] = useState({});
   const [isCartOpen, setIsCartOpen] = useState(false);
 
+  useEffect(() => {
+    let activo = true
+    const cancelar = observarCarta(local, nuevos => {
+      if (!activo) return
+      setPlatos(nuevos)
+      setCart(prev => actualizarCarrito(prev, nuevos))
+    })
+    return () => { activo = false; cancelar?.() }
+  }, [local])
+
   // Funciones de Carrito
   const handleAddToCart = (item) => {
+    if (!platos.some(p => p.id === item.id && p.disponible)) return
     const id = item.id || item.name;
     setCart((prev) => {
       const existing = prev[id];
@@ -1426,7 +1451,8 @@ function WebSede({local, cambiar}) {
   }, [cart]);
 
   return (
-    <div className="min-h-screen bg-ivory">
+    <SedeWeb.Provider value={local}>
+    <div className="min-h-screen bg-ivory wrap-anywhere">
       <Header
         cartCount={totalCartCount}
         onOpenCart={() => setIsCartOpen(true)}
@@ -1435,7 +1461,7 @@ function WebSede({local, cambiar}) {
         <Hero platos={platos} local={local} onAddToCart={handleAddToCart} />
         <History />
         <MenuSection platos={platos} local={local} cambiar={cambiar} onAddToCart={handleAddToCart} cart={cart} />
-        <Terrace />
+        {local.horarioKaraoke && <Terrace />}
         <Location />
       </main>
       <Footer />
@@ -1456,5 +1482,6 @@ function WebSede({local, cambiar}) {
         onClearCart={handleClearCart}
       />
     </div>
+    </SedeWeb.Provider>
   );
 }

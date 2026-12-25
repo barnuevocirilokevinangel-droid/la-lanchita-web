@@ -107,6 +107,8 @@ export default function ConsolaMozoView() {
   const productosVisibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     return productos.filter((p) => {
+      if (p.agotado || p.disponible === false) return false
+      if (p.variantes?.length && p.variantes.every(v => v.agotado || v.disponible === false)) return false
       const okCat = perteneceACategoriaMozo(p, catMozo)
       const okQuery = !q || p.nombre.toLowerCase().includes(q) || (p.categoria || '').toLowerCase().includes(q)
       return okCat && okQuery
@@ -178,8 +180,10 @@ export default function ConsolaMozoView() {
 
   const handlePrecuenta = async () => {
     if (!mesa || !items.length) return
-    await marcarPrecuenta(mesa, operador, { operadorId, estacion: rol })
-    setTicket(buildPrecuenta(mesa, station))
+    try {
+      await marcarPrecuenta(mesa, operador, { operadorId, estacion: rol })
+      setTicket(buildPrecuenta(mesa, station))
+    } catch (error) { setAviso(error.message) }
   }
 
   const handleLimpiar = () => {
@@ -236,7 +240,7 @@ export default function ConsolaMozoView() {
     <div className="flex flex-col gap-2.5 p-3 lg:h-full">
       {/* BARRA DE ACCIONES SUPERIOR */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-xs">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="rounded-lg bg-slate-900 px-3 py-1.5 text-white">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Seleccionada</span>
             <div className="text-base font-extrabold leading-tight">
@@ -402,10 +406,11 @@ export default function ConsolaMozoView() {
                         <button
                           key={v.id}
                           type="button"
+                          disabled={v.disponible === false || v.agotado}
                           onClick={() => agregarVariante(p, v)}
                           className="flex-1 rounded border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-bold text-blue-900 transition hover:bg-blue-700 hover:text-white"
                         >
-                          <div>{v.label}</div>
+                          <div>{v.label}{(v.disponible === false || v.agotado) && ' · Agotado'}</div>
                           <div className="text-sm font-extrabold">{PEN(v.precio)}</div>
                         </button>
                       ))}

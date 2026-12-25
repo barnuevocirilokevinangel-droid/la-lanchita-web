@@ -113,7 +113,10 @@ export async function anular(venta, motivo, actor) {
     tx.set('ventas', venta.id, {estado:'ANULADA', motivoAnulacion:motivo, montoCaja:0,
       anuladoPor:actor.operador, fechaAnulacion:audit.createdAt}, {merge:true})
     tx.create('historial_ventas', {...audit, evento:'ANULACION_VENTA', ventaId:venta.id, motivo})
-    tx.create('movimientos_caja', {...audit, ventaId: venta.id, tipo:'EGRESO_ANULACION', detalle:motivo,
-      categoria:'Anulación', monto:venta.total, metodoPago:venta.metodoPago})
+    const pagos = row.pagos?.length ? row.pagos : [{monto:row.total,metodo:row.metodoPago}]
+    for (const pago of pagos) {
+      tx.create('movimientos_caja', {...audit, ventaId: venta.id, tipo:'EGRESO_ANULACION', detalle:motivo,
+        categoria:'Anulación', monto:pago.monto, metodoPago:pago.metodo})
+    }
   })
 }

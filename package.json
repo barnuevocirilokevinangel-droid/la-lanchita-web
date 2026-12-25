@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
+    "typecheck": "tsc --noEmit --strict --target ES2022 --module NodeNext --skipLibCheck src/config/sedes.ts",
     "preview": "vite preview",
+    "test:firestore": "node scripts/comprobar-firestore.mjs",
     "test": "node --test"
   },
   "dependencies": {
@@ -26,6 +28,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.90.0",
     "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
     "vite": "^8.3.6"
   }
 }

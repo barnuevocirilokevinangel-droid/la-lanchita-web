@@ -23,6 +23,7 @@ export function generarPdfCierre({ fecha, resumen, ventas, egresos, efectivoCont
   doc.setFont('helvetica', 'normal').setFontSize(9.5).setTextColor(70)
   doc.text('Reporte Contable de Cuadratura (Formato Cuaderno Don Marco)', M, (y += 5.5))
   doc.setFontSize(8.5).setTextColor(95)
+  doc.text(sede.razonSocial + ' · RUC ' + sede.ruc, M, (y += 5))
   doc.text(`Fecha de operación: ${fechaLarga(fecha)} (${fecha})`, M, (y += 5))
   doc.text(`Emitido: ${new Date().toLocaleString('es-PE')} · Responsable: ${operador} · Estación: ${estacionLabel}`, M, (y += 4.5))
   doc.setTextColor(0).setDrawColor(...BRAND).setLineWidth(0.7).line(M, (y += 3), pageW - M, y)

@@ -1,4 +1,4 @@
-import { esNuevo } from '../sede'
+import { sede, esNuevo } from '../sede'
 import { INITIAL_BATCHES } from '../data/nuevoChimbote'
 import { useEffect, useMemo, useState } from 'react'
 import { Award, CheckCircle2, Code2, FileCheck2, Layers, Printer, Send, ShieldCheck, Tag } from 'lucide-react'
@@ -8,7 +8,8 @@ import { SERIES_SUNAT, ZONAS } from '../services/catalogos'
 import { horaCorta, PEN, round2 } from '../services/format'
 import { construirPayloadNubefact, NUBEFACT_MODE } from '../services/sunatService'
 import { buildComprobante } from '../services/tickets'
-import { enviarPendientesSunat, subscribeProductos, subscribeTodasVentas } from '../services/ventas'
+import { useStation } from '../context/StationContext'
+import { publicarCarta, enviarPendientesSunat, subscribeProductos, subscribeTodasVentas } from '../services/ventas'
 
 /** Vista CPE SUNAT: Comprobantes electrónicos, pendientes de envío y payload Nubefact Ready. */
 export function CPESunatView() {
@@ -278,6 +279,21 @@ export function PlatosMasVendidosView() {
 
 /** Vista Maestros y Catálogo de Carta Oficial. */
 export function MaestrosCatalogoView() {
+  const {can} = useStation()
+  const [editando, setEditando] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [mensaje, setMensaje] = useState('')
+  async function guardar(cambios) {
+    if (ocupado) return
+    setOcupado(true)
+    setMensaje('')
+    try {
+      await publicarCarta(cambios)
+      setEditando(null)
+      setMensaje('Carta actualizada en ' + sede.nombre)
+    } catch (error) { setMensaje(error.message) }
+    finally { setOcupado(false) }
+  }
   const [productos, setProductos] = useState([])
   useEffect(() => subscribeProductos(setProductos), [])
 
@@ -333,6 +349,26 @@ export function MaestrosCatalogoView() {
         <h2 className="flex items-center gap-2 font-bold text-slate-800">
           <Tag size={18} className="text-blue-700" /> Catálogo Maestro de Platos y Variantes ({productos.length} ítems)
         </h2>
+        {can('auditoria') && <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-secondary" disabled={ocupado || !productos.length} onClick={() => guardar()}>Publicar carta</button>
+          <a className="text-sm font-semibold text-blue-700" target="_blank" rel="noreferrer"
+            href={'/?sede=' + sede.id + (sede.demo ? '&demo=1' : '') + '#carta'}>{sede.demo ? 'Ver carta de prueba' : 'Ver carta pública'}</a>
+        </div>}
+        {!editando && mensaje && <p role="status" className="text-sm">{mensaje}</p>}
+        {editando && <Modal title={editando.titulo} onClose={() => !ocupado && setEditando(null)}>
+          <form className="space-y-4" onSubmit={e => {
+            e.preventDefault()
+            const form = new FormData(e.currentTarget)
+            guardar({id:editando.id, varianteId:editando.varianteId, precio:Number(form.get('precio')), disponible:form.has('disponible')})
+          }}>
+            <label className="label">Precio en soles
+              <input className="input" name="precio" type="number" min="0.01" step="0.01" defaultValue={editando.precio} required />
+            </label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="disponible" defaultChecked={editando.disponible} /> Disponible</label>
+            {mensaje && <p role="alert">{mensaje}</p>}
+            <button className="btn-primary" disabled={ocupado}>Guardar y publicar</button>
+          </form>
+        </Modal>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b text-left text-xs uppercase text-slate-500">
@@ -349,14 +385,17 @@ export function MaestrosCatalogoView() {
                   <td className="py-2 font-bold text-slate-800">{p.nombre}</td>
                   <td className="py-2">
                     <div className="flex flex-wrap gap-1.5">
-                      {(p.variantes || []).map((v) => (
-                        <span
-                          key={v.id}
-                          className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700"
-                        >
-                          {v.label}: <b className="text-blue-800">{PEN(v.precio)}</b>
-                        </span>
-                      ))}
+                      {(p.variantes?.length ? p.variantes : [p]).map(v => {
+                        const disponible = !p.agotado && !v.agotado && p.disponible !== false && v.disponible !== false
+                        return <button key={v.id} type="button" disabled={!can('auditoria')}
+                          onClick={() => {
+                            setMensaje('')
+                            setEditando({id:p.id, titulo:p.nombre + ' · ' + (v.label || 'Único'), varianteId:v.id, precio:v.precio, disponible})
+                          }}
+                          className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700 enabled:hover:border-blue-600">
+                          {v.label || 'Único'} · <b className="text-blue-800">{PEN(v.precio)}</b> · {disponible ? 'Disponible' : 'Agotado'}
+                        </button>
+                      })}
                     </div>
                   </td>
                 </tr>

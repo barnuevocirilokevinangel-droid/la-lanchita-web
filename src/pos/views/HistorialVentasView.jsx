@@ -1,3 +1,5 @@
+import { mostrarDato } from '../../config/sedes.ts'
+import { sede } from '../sede.js'
 import { anular } from '../marina/datos.js'
 import { useEffect, useMemo, useState } from 'react'
 import { History, Printer, Search } from 'lucide-react'
@@ -78,7 +80,7 @@ export default function HistorialVentasView() {
     return registros.filter((r) => {
       if (fecha && r.fecha !== fecha) return false
       if (estado !== 'TODOS' && r.estado !== estado) return false
-      if (metodo !== 'TODOS' && r.metodoPago !== metodo) return false
+      if (metodo !== 'TODOS' && r.metodoPago !== metodo && !r.pagos?.some(p => p.metodo === metodo)) return false
       if (q) {
         const texto = [
           r.numeroComanda,
@@ -155,12 +157,13 @@ export default function HistorialVentasView() {
           <h1 className="flex items-center gap-2 text-2xl font-bold text-brand-900">
             <History /> Historial de Ventas y Reimpresión de Tickets
           </h1>
+          <p className="break-words text-xs text-slate-500">{mostrarDato(sede.razonSocial, 'Razón social pendiente')} · RUC {mostrarDato(sede.ruc, 'pendiente')}</p>
           <p className="text-sm text-slate-500">
             Auditoría de comandas, pre-cuentas, boletas/facturas y consumos justificados de personal.
           </p>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <div className="rounded-xl border bg-white px-4 py-2 text-right shadow-sm">
             <div className="text-[11px] font-semibold uppercase text-slate-400">
               Ventas Cobradas ({kpis.nroCobradas})

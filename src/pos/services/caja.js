@@ -2,7 +2,7 @@
  * Caja chica (`movimientos_caja`), apertura/cierre de turno, bloqueo por comandas huérfanas
  * y auditoría inmutable en `historial_caja`.
  */
-import { esNuevo } from '../sede.js'
+import { esNuevo, sede } from '../sede.js'
 import { pagos } from '../data/adaptarNuevo.js'
 import { buildAuditMeta, store } from './db.js'
 import { CATEGORIAS_GASTO } from './catalogos.js'
@@ -144,7 +144,7 @@ export async function cerrarCaja(fecha, resumen, efectivoContado, operador, { op
     'cajas',
     fecha,
     {
-      estado: 'CERRADA',
+      estado: 'CERRADA', ruc:sede.ruc, razonSocial:sede.razonSocial,
       cierrePor: audit.usuarioNombre,
       cierreEn: audit.createdAt,
       efectivoContado: contado,
@@ -176,7 +176,7 @@ export async function cerrarCaja(fecha, resumen, efectivoContado, operador, { op
 /** Función pura: consolida ventas + movimientos de caja (egresos) + consumos de personal del día. */
 export function consolidarCierre({ ventas = [], egresos = [], fondoInicial = 0 }) {
   ventas = ventas.filter(v => v.estado !== 'ANULADA')
-  const ingresos = { EFECTIVO: 0, VISA: 0, YAPE: 0 }
+  const ingresos = { EFECTIVO: 0, VISA: 0, YAPE: 0, PLIN: 0 }
   const consumos = []
   for (const v of ventas) {
     if (v.estado === 'ANULADA') continue

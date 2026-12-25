@@ -15,7 +15,7 @@ test('Carta pública y POS comparten precios y variantes sin exponer las recetas
   assert.equal(publico.length,18)
   for (const p of publico) {
     assert.equal(p.price, menu.find(o => o.id === p.id).price)
-    assert.deepEqual(Object.keys(p),['id','name','category','price'])
+    assert.deepEqual(Object.keys(p),['id','name','category','price','disponible'])
   }
   const centro = cartaBase('centro')
   assert.ok(centro.length > 69)
@@ -30,13 +30,13 @@ for (const medio of ['efectivo','yape','plin','tarjeta']) {
     const stock = await saldo()
     const pago = pagoERP({metodo:medio,monto:precio})
     await ventas.guardarComanda(await store.get('mesas',mesaId),[itemComanda(producto,1)],operador)
-    const parametros = {...operador, mesaId, metodoPago:pago.metodo, pagos:[pago], montoRecibido:50, ruc:'20608945123'}
+    const parametros = {...operador, mesaId, metodoPago:pago.metodo, pagos:[pago], montoRecibido:50}
     const venta = await ventas.registrarVenta(parametros)
     const recibo = ticket(venta)
     assert.equal(recibo.area,'karaoke')
     assert.equal(recibo.metodoPago,medio)
     assert.equal(recibo.items[0].subtotal,35)
-    assert.equal(recibo.ruc,parametros.ruc)
+    assert.equal(recibo.ruc,(await import('../src/pos/sede.js')).sede.ruc)
     if (medio === 'efectivo') assert.equal(recibo.vuelto,15)
     const ingresos = await store.list('movimientos_caja',[['ventaId','==',venta.id]])
     assert.equal(ingresos.length,1)

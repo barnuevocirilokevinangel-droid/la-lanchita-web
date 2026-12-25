@@ -1,3 +1,4 @@
+import { sede } from '../sede.js'
 /**
  * CAPA PRE-SUNAT (NUBEFACT READY) — `src/services/sunatService.js`
  *
@@ -155,7 +156,7 @@ export async function emitirComprobanteNubefact(venta) {
       aceptada_por_sunat: false,
       sunat_description: `La ${payload.tipo_de_comprobante === 1 ? 'Factura' : 'Boleta'} número ${payload.serie}-${payload.numero}, ha sido aceptada (Simulación Pre-SUNAT)`,
       codigo_hash: hashSimulado,
-      cadena_para_codigo_qr: `20600000001|0${payload.tipo_de_comprobante === 1 ? '1' : '3'}|${payload.serie}|${payload.numero}|${payload.total_igv}|${payload.total}|${payload.fecha_de_emision}|${payload.cliente_tipo_de_documento}|${payload.cliente_numero_de_documento}|${hashSimulado}|`,
+      cadena_para_codigo_qr: `${sede.ruc}|0${payload.tipo_de_comprobante === 1 ? '1' : '3'}|${payload.serie}|${payload.numero}|${payload.total_igv}|${payload.total}|${payload.fecha_de_emision}|${payload.cliente_tipo_de_documento}|${payload.cliente_numero_de_documento}|${hashSimulado}|`,
     },
   }
 }

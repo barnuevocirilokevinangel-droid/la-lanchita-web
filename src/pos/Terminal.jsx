@@ -28,6 +28,13 @@ export default function Terminal() {
   const [busy, setBusy] = useState(Boolean(auth))
 
   useEffect(() => {
+    // Evitar reabrir una sesión anterior desde la caché de navegación.
+    const revalidar = e => { if (e.persisted) window.location.reload() }
+    window.addEventListener('pageshow', revalidar)
+    return () => window.removeEventListener('pageshow', revalidar)
+  }, [])
+
+  useEffect(() => {
     if (!auth) return
     let version = 0
     const unsubscribe = onAuthStateChanged(auth, async user => {
@@ -39,7 +46,7 @@ export default function Terminal() {
         const snap = await getDocFromServer(doc(db, 'pos_operadores', user.uid))
         if (actual !== version) return
         const datos = snap.data()
-        if (!datos?.activo || !Object.hasOwn(PERFILES_OPERADOR, datos.perfil)) {
+        if (datos?.activo !== true || (datos.sede && datos.sede !== sede.id) || !Object.hasOwn(PERFILES_OPERADOR, datos.perfil)) {
           throw new Error('Perfil no habilitado')
         }
         // El PIN de turno solo desbloquea al usuario ya autenticado en esta sede.
@@ -115,7 +122,7 @@ export default function Terminal() {
     <BrowserRouter basename={sede.base}>
       <StationProvider perfil={perfil} salir={async () => {
         if (auth) await signOut(auth)
-        window.location.assign('/pos')
+        window.location.replace('/pos')
       }}>
         <App />
       </StationProvider>

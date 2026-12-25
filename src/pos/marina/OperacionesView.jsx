@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Package, X, CheckCircle2, Edit3, ArrowDownToLine, UtensilsCrossed, Plus, Trash2, RefreshCw } from 'lucide-react'
-import { cartaPublica } from '../../carta.js'
+import { publicarCarta } from '../services/ventas.js'
 import { useStation } from '../context/StationContext'
 import { sede, esNuevo, rucActual } from '../sede'
 import { buildAuditMeta, store } from '../services/db'
@@ -91,7 +91,7 @@ export default function OperacionesView({modulo}) {
   const handleGuardarCierre = cierre => store.atomic(async tx => {
     if (accounts.some(a=>a.itemsCount>0)) throw new Error('Liquida las cuentas abiertas antes del cierre.')
     const audit = buildAuditMeta(actor)
-    tx.create('cierres_caja',{...cierre,...audit,ruc,area:activeArea})
+    tx.create('cierres_caja',{...cierre,...audit,ruc,razonSocial:sede.razonSocial,area:activeArea})
     tx.create('movimientos_caja',{...audit,tipo:'CIERRE',categoria:'Cierre Diario',detalle:'Arqueo '+cierre.turno,
       metodoPago:'efectivo',monto:cierre.totalEfectivo,area:activeArea})
   })
@@ -184,7 +184,7 @@ export default function OperacionesView({modulo}) {
       return;
     }
     const priceNum = Number(productForm.price);
-    if (isNaN(priceNum) || priceNum < 0) {
+    if (!Number.isFinite(priceNum) || round2(priceNum) <= 0) {
       showToast('error', 'Ingresa un precio de venta válido.');
       return;
     }
@@ -249,10 +249,7 @@ export default function OperacionesView({modulo}) {
       };
 
 
-      await store.atomic(async tx => {
-        if (crearInsumo) tx.set('insumos',finalSupplyId,crearInsumo)
-        tx.set('productos',prodId,productPayload,{merge:true})
-      })
+      await publicarCarta({id:prodId, datos:productPayload, insumo:crearInsumo})
       showToast(
         'success',
         editingProduct
@@ -260,7 +257,6 @@ export default function OperacionesView({modulo}) {
           : `¡Plato "${productPayload.name}" creado y guardado en carta marina!`
       );
       setShowProductModal(false);
-      await publicar([...catalogo.filter(p=>p.id !== prodId),productPayload])
     } catch (err) {
       console.error('Error guardando producto:', err);
       showToast('error', `Error al guardar producto: ${err.message || 'Error desconocido'}`);
@@ -273,10 +269,9 @@ export default function OperacionesView({modulo}) {
     if (!window.confirm('¿Seguro que deseas eliminar este producto de la carta marina?')) return;
     try {
 
-      await store.set('productos',productId,{activo:false},{merge:true})
+      await publicarCarta({id:productId, datos:{activo:false}})
       setShowProductModal(false);
       showToast('info', 'Producto eliminado de la carta marina.');
-      await publicar(catalogo.filter(p => p.id !== productId))
     } catch (err) {
       console.error('Error al eliminar producto:', err);
       showToast('error', `Error al eliminar producto: ${err.message}`);
@@ -479,12 +474,12 @@ export default function OperacionesView({modulo}) {
     } catch (e) { showToast('error',e.message) }
     finally {setIsProcessingBatch(false)}
   }
-  const publicar = async (rows = catalogo) => {
+  const publicar = async () => {
     if (sede.demo || !can('auditoria')) return
     try {
-      await store.set('configuracion_web','carta_publica',{sede:sede.id,platos:cartaPublica(rows)})
+      await publicarCarta()
       showToast('success','Carta publicada')
-    } catch { showToast('error','Carta guardada en POS. Revisa el permiso de publicación web.') }
+    } catch { showToast('error','No se pudo publicar la carta. Revisa tus permisos y conexión.') }
   }
   const renderNewSupplyModal = () => {
     if (!showNewSupplyModal) return null;
@@ -1378,7 +1373,7 @@ export default function OperacionesView({modulo}) {
     <div className="space-y-4 p-4">
       {toastMessage && <div role="status" className={toastMessage.type === 'error' ? 'card border-rose-300 p-3 text-rose-800' : 'card border-emerald-300 p-3 text-emerald-800'}>{toastMessage.text}</div>}
       {modulo === 'flujo' && <HistorialCajaView {...comunes} movimientos={movimientosCaja} onNuevoEgreso={handleNuevoEgresoCaja}/>}
-      {modulo === 'arqueos' && <CierreCajaView {...comunes} cierres={cierresCaja} cajaSummary={cajaSummary} onGuardarCierre={handleGuardarCierre} ruc={ruc} sedeNombre={sede.nombre}/>}
+      {modulo === 'arqueos' && <CierreCajaView {...comunes} cierres={cierresCaja} cajaSummary={cajaSummary} onGuardarCierre={handleGuardarCierre} ruc={ruc} sedeNombre={sede.nombre} razonSocial={sede.razonSocial}/>}
       {modulo === 'kardex' && <KardexView {...comunes} supplies={supplies} kardexMovimientos={kardexMovimientos} onRegistrarMovimiento={handleRegistrarKardex}/>}
       {modulo === 'produccion' && <>
         <h1 className="text-2xl font-bold text-brand-900">Producción de bases y lotes</h1>

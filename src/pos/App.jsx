@@ -48,7 +48,7 @@ export default function App() {
 
   return (
     <Routes>
-      <Route element={<Layout key={operadorId} />}>
+      <Route element={<Layout key={operadorId + '-' + rol} />}>
         <Route index element={<Navigate to={defaultRoute} replace />} />
         {operaciones.map(([modulo, permiso]) => (
           <Route key={modulo} path={modulo} element={<RequireCapability perm={permiso}>

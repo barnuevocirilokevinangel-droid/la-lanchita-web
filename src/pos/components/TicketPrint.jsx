@@ -1,3 +1,4 @@
+import { mostrarDato } from '../../config/sedes.ts'
 import { sede, rucActual } from '../sede.js'
 import { createPortal } from 'react-dom'
 import { Ban, Printer, X } from 'lucide-react'
@@ -34,7 +35,9 @@ export default function TicketPrint({ ticket, onClose }) {
     <>
       <div className="mb-2 text-center">
         <div className="text-base font-bold">LA LANCHITA - {sede.nombre.toUpperCase()}</div>
-        <div>RUC {ticket.ruc || rucActual()}</div>
+        <div className="break-words">{mostrarDato(ticket.razonSocial || sede.razonSocial, 'Razón social pendiente')}</div>
+        <div className="break-words">RUC {mostrarDato(ticket.ruc || rucActual())}</div>
+        <div className="break-words">{mostrarDato(ticket.direccion || sede.direccion, 'Dirección por confirmar')}</div>
         <div>{sede.demo ? 'DEMO · SIN VALOR' : 'Cevichería'}</div>
         <div className="mt-1 font-bold">{ticket.titulo}</div>
         {ticket.subtitulo && <div className="text-[10px]">{ticket.subtitulo}</div>}

@@ -24,17 +24,13 @@ export default function ConfigView() {
 
   return (
     <div className="space-y-4 p-4">
-      <form className="card mx-auto flex max-w-2xl flex-wrap items-end gap-3 p-5" onSubmit={e => {
-        e.preventDefault()
-        localStorage.setItem(sede.prefijo + 'ruc', e.currentTarget.elements.ruc.value)
-        window.location.reload()
-      }}>
-        <label className="label flex-1">RUC de {sede.nombre} en esta estación
-          <input name="ruc" className="input mt-1" defaultValue={rucActual() === 'Por configurar' ? '' : rucActual()}
-            placeholder="11 dígitos" required pattern="[0-9]{11}" inputMode="numeric" maxLength={11} />
-        </label>
-        <button className="btn-primary">Guardar RUC</button>
-      </form>
+      <section className="card mx-auto max-w-2xl space-y-1 wrap-anywhere p-5 text-sm">
+        <h2 className="font-semibold">{sede.nombre} · {sede.razonSocial}</h2>
+        <p>RUC {rucActual()}</p>
+        <p>{sede.direccion}</p>
+        <p>{sede.horario} {sede.horarioKaraoke}</p>
+        <p>WhatsApp {sede.whatsapp}</p>
+      </section>
       <StationSetup onSaved={() => setMsg('Estación actualizada.')} />
       <section className="card mx-auto max-w-2xl space-y-3 p-5">
         <h2 className="flex items-center gap-2 font-semibold">Catálogo inicial de {sede.nombre}</h2>

@@ -3,9 +3,20 @@ rules_version = '2';
 // El despliegue de Vercel no modifica las reglas de Firestore.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Sustituir __SEDE__ al preparar las reglas del proyecto. La plantilla sola deniega las operaciones.
+    function sede() { return '__SEDE__'; }
+    function propia() {
+      return request.resource.data.sede == sede() &&
+        (resource == null || resource.data.get('sede', sede()) == sede());
+    }
     function perfil() {
+      return request.auth == null ? '' : perfilAutorizado();
+    }
+    function perfilAutorizado() {
       let registro = get(/databases/$(database)/documents/pos_operadores/$(request.auth.uid)).data;
-      return registro.activo == true ? registro.perfil : '';
+      let valido = (sede() == 'centro' && registro.perfil in ['marco','cynthia','mozo_p1','mozo_p2'])
+        || (sede() == 'nuevo-chimbote' && registro.perfil in ['don_marco','cynthia_admin','mozo_1','mozo_2','cocina_barra']);
+      return request.auth != null && registro.activo == true && valido && registro.get('sede', sede()) == sede() ? registro.perfil : '';
     }
     function administra() {
       return perfil() in ['cynthia', 'marco', 'cynthia_admin', 'don_marco'];
@@ -25,13 +36,15 @@ service cloud.firestore {
     }
     match /configuracion_web/carta_publica {
       allow get: if true;
-      allow create, update: if administra() && request.resource.data.keys().hasOnly(['sede','platos']);
+      allow create, update: if propia() && (administra() || (sede() == 'nuevo-chimbote' && almacen())) && request.resource.data.platos is list && request.resource.data.keys().hasOnly(['sede','platos']);
     }
     match /producciones/{id} {
-      allow read, create: if almacen();
+      allow read: if almacen();
+      allow create: if propia() && almacen();
     }
     match /cierres_caja/{id} {
-      allow read, create: if administra();
+      allow read: if administra();
+      allow create: if propia() && administra();
     }
     match /pos_operadores/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -39,45 +52,47 @@ service cloud.firestore {
     }
     match /productos/{id} {
       allow read: if atiende() || almacen();
-      allow create, update: if almacen();
+      allow create, update: if propia() && almacen();
     }
     match /personal/{id} {
       allow read: if cobra();
-      allow create: if administra();
+      allow create: if propia() && administra();
     }
     match /cuentas_activas/{id} {
       allow read: if atiende();
     }
     match /mesas/{id} {
-      allow read, create, update: if atiende();
+      allow read: if atiende();
+      allow create, update: if propia() && atiende();
     }
     match /{zona}/{id} {
       allow read: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
                   && (atiende() || almacen());
-      allow create: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
+      allow create: if propia() && zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
                     && (administra() || (zona == 'insumos' && almacen()));
-      allow update: if zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
+      allow update: if propia() && zona in ['stock_almacen', 'stock_piso1', 'stock_piso2', 'stock_cocina', 'insumos']
                     && (almacen() || (cobra() && request.resource.data.diff(resource.data).affectedKeys()
-                          .hasOnly(['cantidad', 'stock', 'updatedAt'])));
+                          .hasOnly(['cantidad', 'stock', 'updatedAt', 'sede'])));
     }
     match /{coleccion}/{id} {
       allow read: if coleccion in ['ventas', 'cajas', 'movimientos_caja', 'egresos', 'historial_ventas', 'historial_caja', 'traslados']
                   && administra();
       allow read: if coleccion in ['kardex_inventario', 'movimientos_inventario'] && almacen();
-      allow create: if coleccion in ['kardex_inventario', 'movimientos_inventario'] && (cobra() || almacen());
-      allow create: if coleccion == 'historial_ventas' && atiende();
-      allow create: if coleccion in ['ventas', 'historial_caja'] && cobra();
+      allow create: if propia() && coleccion in ['kardex_inventario', 'movimientos_inventario'] && (cobra() || almacen());
+      allow create: if propia() && coleccion == 'historial_ventas' && atiende();
+      allow create: if propia() && coleccion in ['ventas', 'historial_caja'] && cobra();
       allow read: if coleccion in ['ventas','movimientos_caja'] && cobra();
-      allow create: if coleccion == 'movimientos_caja' && cobra();
-      allow create: if coleccion == 'traslados' && administra();
-      allow update: if coleccion == 'ventas' && administra() && request.resource.data.estado == 'ANULADA'
+      allow create: if propia() && coleccion == 'movimientos_caja' && cobra();
+      allow create: if propia() && coleccion == 'traslados' && administra();
+      allow update: if propia() && coleccion == 'ventas' && administra() && request.resource.data.estado == 'ANULADA'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                      .hasOnly(['estado','montoCaja','motivoAnulacion','anuladoPor','fechaAnulacion']);
-      allow update: if coleccion == 'ventas' && administra()
+                      .hasOnly(['sede','estado','montoCaja','motivoAnulacion','anuladoPor','fechaAnulacion']);
+      allow update: if propia() && coleccion == 'ventas' && administra()
                     && request.resource.data.diff(resource.data).affectedKeys()
-                       .hasOnly(['sunatEstado', 'sunatModo', 'sunatEnviadoEn', 'nubefactPayload', 'nubefactRespuesta']);
-      allow create, update: if coleccion == 'cajas' && administra();
-      allow read, create, update: if coleccion == 'correlativos' && cobra();
+                       .hasOnly(['sede','sunatEstado', 'sunatModo', 'sunatEnviadoEn', 'nubefactPayload', 'nubefactRespuesta']);
+      allow create, update: if propia() && coleccion == 'cajas' && administra();
+      allow read: if coleccion == 'correlativos' && cobra();
+      allow create, update: if propia() && coleccion == 'correlativos' && cobra();
     }
   }
 }

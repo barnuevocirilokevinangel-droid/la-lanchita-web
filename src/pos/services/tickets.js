@@ -67,7 +67,9 @@ export const buildComprobante = (venta) => {
 
   return {
     tipo: 'COMPROBANTE',
-    ruc: venta.ruc,
+    ruc: venta.ruc || sede.ruc,
+    razonSocial: venta.razonSocial || sede.razonSocial,
+    direccion: venta.direccion || sede.direccion,
     printer: 'USB_LOCAL',
     titulo: venta.estado === 'ANULADA' ? 'VENTA ANULADA' : titulos[venta.comprobante?.tipo] || 'COMPROBANTE DE VENTA',
     subtitulo: venta.sunatEstado === 'PENDIENTE_ENVIO' ? 'Representación impresa · Pendiente envío SUNAT' : null,

@@ -122,7 +122,7 @@ export default function ConsolaCajaView() {
   const handleClickMesa = (m) => {
     setMesaSeleccionadaId(m.id)
     if (!m.comanda?.items?.length) {
-      navigate(`/mozo?mesa=${m.id}`)
+      navigate('/mozo?mesa=' + encodeURIComponent(m.id))
     }
   }
 
@@ -133,8 +133,10 @@ export default function ConsolaCajaView() {
   }
 
   const handlePrecuenta = async (m) => {
-    await marcarPrecuenta(m, operador, { operadorId, estacion: rol })
-    setTicket(buildPrecuenta(m, station))
+    try {
+      await marcarPrecuenta(m, operador, { operadorId, estacion: rol })
+      setTicket(buildPrecuenta(m, station))
+    } catch (error) { setAviso(error.message) }
   }
 
   const confirmarAnulacion = async () => {

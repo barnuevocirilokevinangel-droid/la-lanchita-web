@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 
 export default function CierreCajaView({
-  cierres = [], ruc, sedeNombre,
+  cierres = [], ruc, sedeNombre, razonSocial,
   cajaSummary = {},
   onGuardarCierre,
   activeUser = 'Administrador',
@@ -539,7 +539,7 @@ export default function CierreCajaView({
               <div className="text-center space-y-1">
                 <div className="font-black text-sm tracking-widest uppercase">*** LA LANCHITA ***</div>
                 <div className="text-[11px] text-slate-500">CEVICHERÍA &amp; BARRA MARINA</div>
-                <div className="text-[10px] text-slate-400">{sedeNombre} · RUC {cierreSeleccionado.ruc || ruc}</div>
+                <div className="text-[10px] text-slate-400">{sedeNombre} · {cierreSeleccionado.razonSocial || razonSocial} · RUC {cierreSeleccionado.ruc || ruc}</div>
                 <div className="font-bold text-[11px] text-slate-800 pt-1">REPORTE DE CIERRE DE CAJA DIARIO</div>
               </div>
 

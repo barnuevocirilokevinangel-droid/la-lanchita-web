@@ -1,10 +1,11 @@
+import { cartaPublica, leerCarta } from '../../carta.js'
 /**
  * Mesas, comandas, pre-cuentas, cambio de mesa, anulaciones, envío SUNAT (Nubefact)
  * y cobro blindado con trazabilidad en `historial_ventas`, `historial_caja` y `kardex_inventario`.
  */
-import { esNuevo, rucActual } from '../sede.js'
+import { esNuevo, sede } from '../sede.js'
 import { combinarMesas, mesasBase } from '../data/mesas.js'
-import { productoNuevo, ventaNuevo } from '../data/adaptarNuevo.js'
+import { productoNuevo, ventaNuevo, pagos as medios } from '../data/adaptarNuevo.js'
 import { guardarSaldo, leerInsumo } from './inventario.js'
 import { buildAuditMeta, store } from './db.js'
 import { SERIES_SUNAT, ZONA_BAR_PISO } from './catalogos.js'
@@ -24,6 +25,55 @@ const productosActivos = rows => {
 export const listarProductos = async () => productosActivos(await store.list('productos'))
 export const subscribeProductos = cb =>
   store.subscribe('productos', [], rows => cb(productosActivos(rows)))
+
+// Carta y producto se confirman juntos. Solo se proyectan los campos públicos.
+export async function publicarCarta({ id, datos, precio, disponible, varianteId, insumo } = {}) {
+  return store.atomic(async tx => {
+    const anterior = await tx.get('configuracion_web', 'carta_publica')
+    const previo = id ? await tx.get('productos', id) : null
+    if (id && !previo && !datos?.name) throw new Error('Este producto ya no existe.')
+    const producto = id && { ...previo, ...datos, id }
+    if (id && precio !== undefined) {
+      if (!Number.isFinite(precio) || precio <= 0 || round2(precio) !== precio) throw new Error('Precio inválido.')
+      const cambios = { disponible, agotado: !disponible }
+      if (producto.variantes?.length) {
+        if (!producto.variantes.some(v => v.id === varianteId)) throw new Error('Variante desactualizada.')
+        producto.variantes = producto.variantes.map(v => v.id === varianteId ?
+          { ...v, ...cambios, precio, ...(v.price !== undefined ? {price: precio} : {}) } : v)
+        producto.disponible = true
+        producto.agotado = false
+        if (producto.variantes.length === 1) producto.precio = precio
+      } else {
+        Object.assign(producto, cambios, esNuevo ? {price:precio} : {precio})
+      }
+    }
+    let platos
+    const actual = leerCarta(anterior, sede.id)
+    if (id && actual) {
+      const nuevos = cartaPublica(productosActivos([producto]))
+      const otros = actual.filter(p => p.id !== id && !p.id.startsWith(id + '__'))
+      const indice = actual.findIndex(p => p.id === id || p.id.startsWith(id + '__'))
+      otros.splice(indice < 0 ? otros.length : indice, 0, ...nuevos)
+      platos = otros
+    } else {
+      const ids = (await store.list('productos')).map(p => p.id)
+      const filas = await Promise.all(ids.map(key => key === id ? producto : tx.get('productos', key)))
+      if (id && !ids.includes(id)) filas.push(producto)
+      platos = cartaPublica(productosActivos(filas.filter(Boolean)))
+    }
+    if (insumo) {
+      const existente = await tx.get('insumos',producto.supplyId)
+      if (existente) throw new Error('El insumo ya existe. Selecciónalo para conservar el saldo.')
+      tx.set('insumos', producto.supplyId, insumo)
+    }
+    if (id) {
+      // No persistir campos calculados al normalizar una lectura.
+      delete producto.timestampISO
+      tx.set('productos', id, producto, {merge:true})
+    }
+    tx.set('configuracion_web', 'carta_publica', {sede:sede.id, platos})
+  })
+}
 
 export const listarPersonal = async () =>
   (await store.list('personal')).filter((p) => p.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre))
@@ -45,99 +95,106 @@ export function tiempoTranscurrido(iso) {
   return `hace ${h}h ${m}m`
 }
 
+function validarComanda(mesa, esperada) {
+  const actual = mesa?.comanda
+  if (actual?.numeroComanda !== esperada?.numeroComanda || actual?.version !== esperada?.version ||
+    actual?.actualizadaEn !== esperada?.actualizadaEn) {
+    throw new Error('La cuenta ha cambiado en otra estación. Revisa la mesa antes de continuar.')
+  }
+}
+
 /** Reemplaza los ítems de la comanda de una mesa y deja traza en `historial_ventas`. */
 export async function guardarComanda(mesa, items, { operador, operadorId, estacion, split = null, cuentaAnterior }) {
   const abierta = mesa.comanda
   const audit = buildAuditMeta({ usuarioId: operadorId, usuarioNombre: operador, estacionId: estacion })
 
-  if (!items.length) {
-    return store.set(
-      'mesas',
-      mesa.id,
-      {
-        numero: mesa.numero,
-        piso: mesa.piso || 1,
-        modalidad: mesa.modalidad || (mesa.piso === 2 ? 'PISO_2' : 'PRINCIPAL'),
-        nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
-        estado: 'LIBRE',
-        ...(cuentaAnterior ? {cuentaAnterior} : {}),
-        comanda: null,
-        ...audit,
-      },
-      { merge: true },
-    )
-  }
-
   const numeroComanda =
     abierta?.numeroComanda || `CMD-M${String(mesa.numero).padStart(2, '0')}-${Date.now().toString().slice(-4)}`
   const valor = totalComanda(items)
 
-  await store.set(
-    'mesas',
-    mesa.id,
-    {
-      numero: mesa.numero,
-      piso: mesa.piso || 1,
+  return store.atomic(async tx => {
+    const actual = await tx.get('mesas', mesa.id)
+    validarComanda(actual, abierta)
+    if (actual?.comanda?.split?.pagos?.length) throw new Error('La cuenta ya tiene pagos parciales.')
+    for (const item of items) {
+      const previo = abierta?.items?.find(i => i.productoId === item.productoId && i.varianteId === item.varianteId)
+      if (previo && previo.cantidad >= item.cantidad) continue
+      const producto = await tx.get('productos', item.productoId)
+      const v = producto?.variantes?.find(v => v.id === item.varianteId)
+      if (!producto || producto.activo === false || producto.agotado || producto.disponible === false ||
+          v?.agotado || v?.disponible === false || (producto.variantes?.length && !v)) {
+        throw new Error('Producto agotado o retirado. Revisa la carta.')
+      }
+      const precio = Number(v?.precio ?? v?.price ?? producto.price ?? producto.precio)
+      if (precio !== item.precio || !(precio > 0) || !Number.isInteger(item.cantidad) || item.cantidad <= 0) {
+        throw new Error('El precio o la cantidad cambió. Revisa la comanda.')
+      }
+    }
+    tx.set('mesas', mesa.id, {
+      numero: mesa.numero, piso: mesa.piso || 1,
       modalidad: mesa.modalidad || (mesa.piso === 2 ? 'PISO_2' : 'PRINCIPAL'),
-      nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
-      estado: 'OCUPADA',
+      nombreMesa: mesa.nombreMesa || 'Mesa ' + mesa.numero,
+      estado: items.length ? 'OCUPADA' : 'LIBRE',
       ...(cuentaAnterior ? {cuentaAnterior} : {}),
-      comanda: {
-        numeroComanda,
-        split,
-        items,
+      comanda: items.length ? {
+        numeroComanda, split, items, version: crypto.randomUUID(),
         abiertaPor: abierta?.abiertaPor || audit.usuarioNombre,
         abiertaPorId: abierta?.abiertaPorId || audit.usuarioId,
         abiertaEn: abierta?.abiertaEn || audit.createdAt,
         estacionOrigen: abierta?.estacionOrigen || audit.estacionId,
         actualizadaEn: audit.createdAt,
-      },
+        precuentaEn: null, precuentaPor: null,
+      } : null,
       ...audit,
-    },
-    { merge: true },
-  )
-
-  await store.create('historial_ventas', {
-    ...audit,
-    evento: abierta ? 'ACTUALIZACION_COMANDA' : 'APERTURA_COMANDA',
-    numeroComanda,
-    mesaId: mesa.id,
-    mesaNumero: mesa.numero,
-    nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
-    piso: mesa.piso || 1,
-    items,
-    total: valor,
-    valorComercial: valor,
-    motivo: abierta
-      ? `Actualización de comanda (${items.reduce((s, i) => s + i.cantidad, 0)} ítems)`
-      : `Apertura de mesa por ${audit.usuarioNombre}`,
+    }, { merge: true })
+    if (!abierta && !items.length) return
+    tx.create('historial_ventas', {
+      ...audit,
+      evento: abierta ? 'ACTUALIZACION_COMANDA' : 'APERTURA_COMANDA',
+      numeroComanda,
+      mesaId: mesa.id,
+      mesaNumero: mesa.numero,
+      nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
+      piso: mesa.piso || 1,
+      items,
+      total: valor,
+      valorComercial: valor,
+      motivo: abierta
+        ? `Actualización de comanda (${items.reduce((s, i) => s + i.cantidad, 0)} ítems)`
+        : `Apertura de mesa por ${audit.usuarioNombre}`,
+    })
   })
 }
 
 export async function marcarPrecuenta(mesa, operador, { operadorId, estacion } = {}) {
   const audit = buildAuditMeta({ usuarioId: operadorId, usuarioNombre: operador, estacionId: estacion })
-  await store.set(
-    'mesas',
-    mesa.id,
-    {
-      estado: 'PRECUENTA',
-      comanda: { ...mesa.comanda, precuentaPor: audit.usuarioNombre, precuentaEn: audit.createdAt },
+  return store.atomic(async tx => {
+    const actual = await tx.get('mesas', mesa.id)
+    validarComanda(actual, mesa.comanda)
+    if (!actual?.comanda?.items?.length) throw new Error('La mesa está vacía.')
+    tx.set(
+      'mesas',
+      mesa.id,
+      {
+        estado: 'PRECUENTA',
+        comanda: { ...mesa.comanda, precuentaPor: audit.usuarioNombre, precuentaEn: audit.createdAt },
+        ...audit,
+      },
+      { merge: true },
+    )
+    tx.create('historial_ventas', {
       ...audit,
-    },
-    { merge: true },
-  )
-  await store.create('historial_ventas', {
-    ...audit,
-    evento: 'EMISION_PRECUENTA',
-    numeroComanda: mesa.comanda?.numeroComanda || `M-${mesa.numero}`,
-    mesaId: mesa.id,
-    mesaNumero: mesa.numero,
-    nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
-    piso: mesa.piso || 1,
-    items: mesa.comanda?.items || [],
-    total: totalComanda(mesa.comanda?.items || []),
-    valorComercial: totalComanda(mesa.comanda?.items || []),
-    motivo: `Emisión de Pre-Cuenta solicitada por ${audit.usuarioNombre}`,
+      evento: 'EMISION_PRECUENTA',
+      numeroComanda: mesa.comanda?.numeroComanda || `M-${mesa.numero}`,
+      mesaId: mesa.id,
+      mesaNumero: mesa.numero,
+      nombreMesa: mesa.nombreMesa || `Mesa ${mesa.numero}`,
+      piso: mesa.piso || 1,
+      items: mesa.comanda?.items || [],
+      total: totalComanda(mesa.comanda?.items || []),
+      valorComercial: totalComanda(mesa.comanda?.items || []),
+      motivo: `Emisión de Pre-Cuenta solicitada por ${audit.usuarioNombre}`,
+    })
   })
 }
 
@@ -156,6 +213,7 @@ export async function anularComanda({ mesa, motivo, operador, operadorId, estaci
   const valor = totalComanda(itemsPrevios)
 
   return store.atomic(async (tx) => {
+    validarComanda(await tx.get('mesas', mesa.id), mesa.comanda)
     tx.set(
       'mesas',
       mesa.id,
@@ -301,10 +359,10 @@ function calcularConsumo(items, productosMap, piso) {
  */
 export async function registrarVenta({
   mesaId,
+  comandaEsperada,
   metodoPago,
   pagos,
   area,
-  ruc,
   trabajador,
   comprobante,
   montoRecibido,
@@ -332,7 +390,25 @@ export async function registrarVenta({
       const items = mesa?.comanda?.items || []
       if (!items.length) throw new Error('La mesa ya fue cobrada o no tiene una comanda activa.')
 
-      if (pagos && (pagos.some(p => !['EFECTIVO', 'YAPE', 'PLIN', 'VISA'].includes(p.metodo) || !(p.monto > 0)) ||
+      if (comandaEsperada) validarComanda(mesa, comandaEsperada)
+      const total = totalComanda(items)
+      if (!Number.isFinite(total) || total <= 0 || items.some(i => !(i.precio > 0 && Number.isInteger(i.cantidad) && i.cantidad > 0))) {
+        throw new Error('Hay importes o cantidades inválidas en la comanda.')
+      }
+      if (!['EFECTIVO','YAPE','PLIN','VISA','MIXTO','CONSUMO_PERSONAL'].includes(metodoPago) ||
+          (metodoPago === 'MIXTO' && !pagos?.length) || (esConsumo && pagos) ||
+          (metodoPago !== 'MIXTO' && pagos && (pagos.length !== 1 || pagos[0].metodo !== metodoPago))) {
+        throw new Error('Método de pago inválido.')
+      }
+      if (metodoPago === 'EFECTIVO' && montoRecibido != null && (!Number.isFinite(montoRecibido) || montoRecibido < total)) {
+        throw new Error('El efectivo recibido es insuficiente.')
+      }
+      const previos = mesa.comanda.split?.pagos || []
+      if (previos.some((p,i) => {
+        const pago = pagos?.[p.idx ?? (p.persona ? p.persona - 1 : i)]
+        return !pago || pago.monto !== p.monto || pago.metodo !== (medios[p.metodo] || p.metodo)
+      })) throw new Error('La cuenta ha cambiado. Respeta los pagos ya recibidos.')
+      if (pagos && (pagos.some(p => !['EFECTIVO', 'YAPE', 'PLIN', 'VISA'].includes(p.metodo) || !Number.isFinite(p.monto) || !(p.monto > 0) || round2(p.monto) !== p.monto) ||
         round2(pagos.reduce((sum, p) => sum + p.monto, 0)) !== totalComanda(items))) {
         throw new Error('La cuenta ha cambiado. Revisa el total antes de cobrar.')
       }
@@ -342,7 +418,7 @@ export async function registrarVenta({
       const stockActual = []
       for (const c of consumo) {
         const item = await leerInsumo(tx, c.zona, c.itemId)
-        if (esNuevo && !item) throw new Error('Falta el insumo ' + c.itemId + '. Revisa el inventario antes de cobrar.')
+        if (!item || item.activo === false || !Number.isFinite(item.cantidad) || !Number.isFinite(c.cantidad) || c.cantidad <= 0) throw new Error('Falta el insumo ' + c.itemId + '. Revisa el inventario antes de cobrar.')
         if (esNuevo) c.zona = item.zona
         stockActual.push(item)
       }
@@ -434,7 +510,7 @@ export async function registrarVenta({
         modalidad: mesa.modalidad || (pisoReal === 2 ? 'PISO_2' : 'PRINCIPAL'),
         piso: pisoReal,
         area: area || mesa.modalidad?.toLowerCase() || (pisoReal === 3 ? 'terraza' : 'salon'),
-        ruc: ruc || rucActual(),
+        ruc: sede.ruc, razonSocial: sede.razonSocial, direccion: sede.direccion,
         ...(pagos ? { pagos, dividida: pagos.length > 1 } : {}),
         items,
         total: totalContable, // S/ 0.00 en Consumo Personal

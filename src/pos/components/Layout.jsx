@@ -1,3 +1,4 @@
+import { mostrarDato } from '../../config/sedes.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react'
 import Modal from './Modal'
 import { useStation } from '../context/StationContext'
-import { sede, esNuevo, SEDES, cambiarSede, rucActual } from '../sede'
+import { sede, esNuevo, SEDES, puedeCambiarSede, cambiarSede, rucActual } from '../sede'
 import { store } from '../services/db'
 import { hoyISO, PEN } from '../services/format'
 import { subscribeMesas, subscribeVentasDia } from '../services/ventas'
@@ -136,6 +137,12 @@ export default function Layout() {
   const { role, operador, operadorId, perfilActivo, perfilesDisponibles, cambiarOperador, can, salir } = useStation()
 
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 64rem)')
+    const ajustar = () => setSidebarOpen(media.matches)
+    media.addEventListener('change', ajustar)
+    return () => media.removeEventListener('change', ajustar)
+  }, [])
   const [openGroups, setOpenGroups] = useState({
     ventas: true,
     logistica: true,
@@ -349,7 +356,7 @@ export default function Layout() {
             <button
               type="button"
               hidden={!can('auditoria')}
-              onClick={() => navigate('/config')}
+              onClick={() => openModule('/config')}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-600 px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white shadow-sm transition hover:bg-amber-500"
             >
               <Headset size={16} /> Configurar estación
@@ -372,7 +379,7 @@ export default function Layout() {
             >
               <Menu size={18} />
             </button>
-            <button type="button" onClick={salir} title="Salir y cambiar de sede" className="flex items-center gap-2 text-left">
+            <button type="button" onClick={salir} title="Salir y cambiar de sede" className="flex min-w-0 items-center gap-2 text-left">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-800 text-sm font-black text-white">
                 LL
               </div>
@@ -380,7 +387,7 @@ export default function Layout() {
                 <div className="text-sm font-black tracking-tight text-slate-900 leading-none">LA LANCHITA</div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-700">
                   {sede.nombre} · {sede.demo ? 'DEMO LOCAL' : 'ERP'}
-                  <div className="text-slate-500 normal-case">RUC {rucActual()}</div>
+                  <div className="max-w-64 break-words text-slate-500 normal-case tracking-normal">{mostrarDato(sede.razonSocial, 'Razón social pendiente')} · RUC {mostrarDato(rucActual(), 'pendiente')}</div>
                 </div>
               </div>
             </button>
@@ -417,7 +424,7 @@ export default function Layout() {
 
           {/* Derecha: Indicador de Sucursal, Usuario Interactivo y Badges con Contadores */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            {['ADMIN','GERENCIA'].includes(perfilActivo.rol) && (
+            {puedeCambiarSede(perfilActivo) && (
               <select aria-label="Sede" value={sede.id} onChange={e => cambiarSede(e.target.value, perfilActivo)}
                 className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-bold text-blue-900">
                 {SEDES.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
@@ -429,6 +436,7 @@ export default function Layout() {
               type="button"
               onClick={() => navigate('/caja')}
               className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 font-bold text-rose-700 hover:bg-rose-100"
+              hidden={!can('abrirMesas')}
               title="Comandas activas en salón"
             >
               <Receipt size={13} />
@@ -438,6 +446,7 @@ export default function Layout() {
               type="button"
               onClick={() => navigate('/mozo')}
               className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800 hover:bg-amber-100"
+              hidden={!can('abrirMesas')}
               title="Mesas en Pre-cuenta"
             >
               <Bell size={13} />
@@ -519,7 +528,7 @@ export default function Layout() {
           <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-600">
             <button
               type="button"
-              onClick={() => navigate('/caja')}
+              onClick={() => navigate(can('abrirMesas') ? '/caja' : '/almacen')}
               className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 shadow-2xs hover:text-blue-700"
             >
               <Home size={11} /> Inicio

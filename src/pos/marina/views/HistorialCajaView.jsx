@@ -1,3 +1,4 @@
+import { hoyISO } from '../../services/format.js'
 import React, { useState, useMemo } from 'react';
 import {
   Wallet,
@@ -61,10 +62,7 @@ export default function HistorialCajaView({
     return 0;
   };
 
-  const isSameDay = (d1, d2) =>
-    d1.getFullYear() === d2.getFullYear() &&
-    d1.getMonth() === d2.getMonth() &&
-    d1.getDate() === d2.getDate();
+  const isSameDay = (d1, d2) => Number.isFinite(d1.getTime()) && hoyISO(d1) === hoyISO(d2)
 
   // Filtrado de movimientos
   const filteredMovimientos = useMemo(() => {

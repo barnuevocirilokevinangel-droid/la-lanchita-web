@@ -41,8 +41,14 @@ export function buildAuditMeta(actor = {}) {
   }
 }
 
+// Los documentos históricos anteriores a la unificación no tienen campo sede.
+const esDeAqui = data => data.sede == null || data.sede === sede.id
+const comprobar = data => {
+  if (!esDeAqui(data)) throw new Error('Registro de otra sede. Operación cancelada.')
+  return data
+}
 const strip = (data) => {
-  const clean = { ...data }
+  const clean = { ...comprobar(data), sede: sede.id }
   delete clean.id
   return clean
 }
@@ -85,45 +91,49 @@ const writeInto = (all, col, id, data, merge) => {
   all[col][id] = merge ? { ...(all[col][id] || {}), ...strip(data) } : strip(data)
 }
 
+let pendientes = Promise.resolve()
 const localStore = {
   async get(col, id) {
     const d = load()[col]?.[id]
-    return d ? { id, ...d } : null
+    return d ? { id, ...comprobar(d) } : null
   },
   async list(col, filters = []) {
     return Object.entries(load()[col] || {})
       .map(([id, d]) => ({ id, ...d }))
-      .filter((d) => matches(d, filters))
+      .filter((d) => esDeAqui(d) && matches(d, filters))
   },
   async create(col, data) {
-    const all = load()
-    const id = genId()
-    writeInto(all, col, id, data, false)
-    persist(all)
-    return id
+    return localStore.atomic(tx => tx.create(col,data))
   },
-  async set(col, id, data, { merge = false } = {}) {
-    const all = load()
-    writeInto(all, col, id, data, merge)
-    persist(all)
+  async set(col, id, data, options) {
+    return localStore.atomic(tx => tx.set(col,id,data,options))
   },
   subscribe(col, filters, cb) {
-    const run = () => localStore.list(col, filters).then(cb)
+    let activa = true
+    const run = () => localStore.list(col, filters).then(rows => activa && cb(rows))
     const onStorage = (e) => (!e.key || e.key === LS_KEY) && run()
     run()
     window.addEventListener(EVT, run)
     window.addEventListener('storage', onStorage)
     return () => {
+      activa = false
       window.removeEventListener(EVT, run)
       window.removeEventListener('storage', onStorage)
     }
   },
-  async atomic(fn) {
+  atomic(fn) {
+    const ejecutar = () => localStore.transaccion(fn)
+    if (globalThis.navigator?.locks) return navigator.locks.request(LS_KEY, ejecutar)
+    const resultado = pendientes.then(ejecutar)
+    pendientes = resultado.catch(() => {})
+    return resultado
+  },
+  async transaccion(fn) {
     const all = load()
     const tx = {
       get: async (col, id) => {
         const d = all[col]?.[id]
-        return d ? { id, ...structuredClone(d) } : null
+        return d ? { id, ...structuredClone(comprobar(d)) } : null
       },
       set: (col, id, data, { merge = false } = {}) => writeInto(all, col, id, data, merge),
       create: (col, data) => {
@@ -152,7 +162,8 @@ function buildQuery(col, filters = []) {
 }
 
 const normalizeSnap = (d) => {
-  const raw = esNuevo ? registroNuevo(d.data()) : d.data()
+  const datos = comprobar(d.data())
+  const raw = esNuevo ? registroNuevo(datos) : datos
   // Si `timestamp` es un Firestore Timestamp con `.toDate()`, exponer ISO en `timestampISO`
   const tsIso =
     raw.timestamp && typeof raw.timestamp?.toDate === 'function'
@@ -175,7 +186,7 @@ const firestoreStore = {
   },
   async list(col, filters = []) {
     const s = await getDocs(buildQuery(col, filters))
-    return s.docs.map(normalizeSnap)
+    return s.docs.filter(d => esDeAqui(d.data())).map(normalizeSnap)
   },
   async create(col, data) {
     const ref = await addDoc(collection(db, col), strip(data))
@@ -187,7 +198,7 @@ const firestoreStore = {
   subscribe(col, filters, cb, onError) {
     return onSnapshot(
       buildQuery(col, filters),
-      (s) => cb(s.docs.map(normalizeSnap)),
+      (s) => cb(s.docs.filter(d => esDeAqui(d.data())).map(normalizeSnap)),
       onError ?? (err => window.dispatchEvent(new CustomEvent('pos-error', { detail: col + ' · ' + err.message }))),
     )
   },

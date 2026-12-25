@@ -33,3 +33,13 @@ test('La comanda transferida descuenta la bebida del bar del piso de destino', a
   assert.deepEqual(await store.get('stock_piso1', insumo.itemId), piso1)
   assert.equal((await store.get('mesas', 'p2-m11')).estado, 'LIBRE')
 })
+
+test('Solo Don Marco puede cambiar de sede y el adaptador rechaza escrituras cruzadas', async () => {
+  const { puedeCambiarSede, sede } = await import('../src/pos/sede.js')
+  const { PERFILES_OPERADOR } = await import('../src/pos/services/catalogos.js')
+  assert.deepEqual(Object.values(PERFILES_OPERADOR).filter(puedeCambiarSede).map(p=>p.id), ['marco'])
+  for (const col of ['mesas','ventas','movimientos_caja','cierres_caja','insumos','kardex_inventario']) {
+    await assert.rejects(store.set(col,'prueba',{sede:sede.id==='centro'?'nuevo-chimbote':'centro'}),/otra sede/)
+    assert.equal(await store.get(col,'prueba'),null)
+  }
+})
